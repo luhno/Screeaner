@@ -24,12 +24,14 @@ enum SettingsKey {
     static let onlineAccess = "onlineAccess"
     /// Download and install new versions from GitHub Releases by itself.
     static let autoUpdate = "autoUpdate"
+    /// Over USB, stream at 120 fps when the tablet's panel runs at 120 Hz (falls back to 60 if the encoder can't keep up).
+    static let usb120 = "usb120"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             hiDPI: true, fps: 60, bitrateMbps: 20, codec: Codec.h264.rawValue, autoAdb: true,
             adaptiveBitrate: true, udpOverWifi: true, clipboard: true, autoOpenApp: true, mirrorScreen: "",
-            favoritesOnly: true, onlineAccess: false, autoUpdate: true,
+            favoritesOnly: true, onlineAccess: false, autoUpdate: true, usb120: true,
         ])
     }
 }
@@ -140,6 +142,10 @@ final class StreamSession {
     private var encoder: VideoEncoder?
     private var lastFrame: CVPixelBuffer?
     private var lastEncodeTime: TimeInterval = 0
+    /// When the screen last really changed (refinements and keep-warm frames do not count).
+    private var lastChangeTime: TimeInterval = 0
+    /// Main queue: consecutive seconds the encoder was too slow for 120 fps.
+    private var slow120Seconds = 0
     private var refinements = 0
     private var refineTimer: DispatchSourceTimer?
 
@@ -496,6 +502,20 @@ final class StreamSession {
         }
     }
 
+    /// Main queue, once a second. 120 fps only pays off if each frame encodes in well
+    /// under 8.3 ms; otherwise frames queue in the encoder. Three slow seconds: back to 60.
+    private func adapt120(encodeMs: Double, frames: Int) {
+        guard fps == 120, streamOverride == nil, frames >= 40 else { return }
+        slow120Seconds = encodeMs > 7.5 ? slow120Seconds + 1 : 0
+        guard slow120Seconds >= 3, let capturer else { return }
+        fps = 60
+        slow120Seconds = 0
+        captureQueue.async { self.encoder?.setExpectedFrameRate(60) }
+        Task { try? await capturer.setFrameRate(60) }
+        report(String(format: "Encoder lento para 120 fps (%.1f ms por quadro): voltando a 60 fps", encodeMs))
+        updateSummary()
+    }
+
     /// Main queue. Tells a paired tablet where to find this Mac from the internet
     /// (an empty list makes it forget). Encrypted, like everything after pairing.
     func sendEndpoints() {
@@ -656,6 +676,11 @@ final class StreamSession {
         streamOverride = hello.streamOverride
         let requestedFps = streamOverride?.fps ?? defaults.integer(forKey: SettingsKey.fps)
         fps = max(24, min(requestedFps, Int(hello.refreshRate.rounded())))
+        // The cable has room for it, and 120 fps halves the wait for the next capture and vsync.
+        if streamOverride == nil, connection.isLoopback, defaults.bool(forKey: SettingsKey.usb120),
+           hello.refreshRate >= 119 {
+            fps = 120
+        }
         let wantsHEVC = (streamOverride?.codec ?? defaults.string(forKey: SettingsKey.codec)) == Codec.hevc.rawValue
         frameCap = streamOverride?.frameCap ?? true
         codec = (wantsHEVC && hello.codecs.contains(Codec.hevc.rawValue)) ? .hevc : .h264
@@ -795,6 +820,7 @@ final class StreamSession {
         else { return }
         lastFrame = pixelBuffer
         refinements = 0
+        lastChangeTime = ProcessInfo.processInfo.systemUptime
         // Never queue latency: if the TCP socket is behind, skip this frame
         // entirely. Dropping before the encoder keeps the reference chain intact.
         lock.lock()
@@ -813,14 +839,27 @@ final class StreamSession {
     /// When the screen stops changing, re-encode the last frame a couple of
     /// times: it sharpens whatever the rate control blurred during motion and,
     /// over UDP, gives the tablet a newer frame to detect a lost final frame.
+    /// Only after a real pause (0.3 s, then 0.6 s), so they never sit in the
+    /// encoder in front of a new frame while things are moving.
+    ///
+    /// Over USB the still frame is then re-encoded every 150 ms (a nearly empty
+    /// frame): it keeps the Mac's encoder and the tablet's decoder awake, so the
+    /// first frame after a pause is not 50+ ms slower (seen in the USB benchmark).
     private func startRefineTimer() {
         let timer = DispatchSource.makeTimerSource(queue: captureQueue)
         timer.schedule(deadline: .now() + 0.1, repeating: 0.05)
         timer.setEventHandler { [weak self] in
-            guard let self, let frame = self.lastFrame, self.refinements < 2 else { return }
+            guard let self, let frame = self.lastFrame, !self.connection.isCongested else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            guard now - self.lastEncodeTime >= 0.1, !self.connection.isCongested else { return }
-            self.refinements += 1
+            let still = now - self.lastChangeTime
+            let due: Bool
+            if self.refinements < 2 {
+                due = still >= 0.3 * Double(self.refinements + 1)
+            } else {
+                due = self.connection.isLoopback && now - self.lastEncodeTime >= 0.15
+            }
+            guard due, now - self.lastEncodeTime >= 0.1 else { return }
+            if self.refinements < 2 { self.refinements += 1 }
             self.lastEncodeTime = now
             self.encoder?.encode(frame)
         }
@@ -957,6 +996,7 @@ final class StreamSession {
         clientFramesLost = 0
         lock.unlock()
 
+        adapt120(encodeMs: stats.encodeMs, frames: stats.fps)
         if adaptive, var controller {
             let sample = BitrateController.Sample(
                 skippedFrames: stats.skipped, lostFrames: lostFrames, packetLoss: loss, rttMs: rttMs

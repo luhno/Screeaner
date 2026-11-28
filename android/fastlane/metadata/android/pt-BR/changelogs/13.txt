@@ -1,0 +1,4 @@
+0.10.0
+• 120 fps pelo USB em painéis de 120 Hz
+• Primeiro quadro após pausa sem atraso
+• Medição mais completa nas sessões gravadas

@@ -57,6 +57,13 @@ data class StreamSample(
     val packetLossPct: Double,
     val framesLost: Int,
     val keyframeRequests: Int,
+    val encodeMaxMs: Double = Double.NaN,
+    /** Mac encode start -> lit on the panel (MediaCodec render callback). */
+    val displayAvgMs: Double = Double.NaN,
+    val displayMaxMs: Double = Double.NaN,
+    /** Frames after a pause (> 0.5 s) and their latency: shows a slowed-down encoder or decoder. */
+    val coldFrames: Int = 0,
+    val coldLatencyMs: Double = Double.NaN,
 )
 
 /** One reading of how the tablet itself is coping. */

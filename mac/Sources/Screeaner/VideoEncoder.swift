@@ -85,6 +85,8 @@ final class VideoEncoder {
         set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 0)
         set(kVTCompressionPropertyKey_MaxFrameDelayCount, 0)
         set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, true)
+        // Speed over battery: the power-saving mode stretches each frame's encode.
+        set(kVTCompressionPropertyKey_MaximizePowerEfficiency, false)
         setBitrate(bitrate)
         VTCompressionSessionPrepareToEncodeFrames(session)
     }
@@ -110,6 +112,11 @@ final class VideoEncoder {
         let limits = [maxFrameBytes, frameSeconds, bytesPerSecond * 1.5, 1.0] as CFArray
         // Not every encoder accepts limits in low-latency mode; then it is ignored.
         VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits, value: limits)
+    }
+
+    func setExpectedFrameRate(_ fps: Int) {
+        guard let session else { return }
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
     }
 
     func forceKeyframe() {

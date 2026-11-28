@@ -4,6 +4,9 @@ import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import java.util.concurrent.ConcurrentHashMap
@@ -24,6 +27,8 @@ class VideoDecoder(
     private var waitingForKeyframe = true
     private val queuedAt = ConcurrentHashMap<Long, Long>()
     private val outputThread: Thread
+    /** Receives the "frame lit on the panel" callbacks. Declared before init, which starts it. */
+    private val renderThread = HandlerThread("screeaner-render")
 
     /** What happened since the previous [takeStats] call. Latency is NaN until the clocks are synced. */
     class Stats(
@@ -32,6 +37,12 @@ class VideoDecoder(
         val decodeMaxMs: Double,
         val latencyAvgMs: Double,
         val latencyMaxMs: Double,
+        /** Mac encode start -> the frame actually lit on the panel (NaN if the device does not report it). */
+        val displayAvgMs: Double = Double.NaN,
+        val displayMaxMs: Double = Double.NaN,
+        /** Frames after a pause of over half a second, when the hardware may have slowed down. */
+        val coldFrames: Int = 0,
+        val coldLatencyMs: Double = Double.NaN,
     )
 
     /**
@@ -50,6 +61,18 @@ class VideoDecoder(
     private var latencyMicrosSum = 0L
     private var latencyMicrosMax = 0L
     private var latencyCount = 0
+    private var displayMicrosSum = 0L
+    private var displayMicrosMax = 0L
+    private var displayCount = 0
+    private var coldFrames = 0
+    private var coldMicrosSum = 0L
+    private var coldCount = 0
+    /** Output thread only. */
+    private var lastOutputNanos = 0L
+
+    /** The decoder's name and the vendor low-latency switches it declared and we turned on (Android 12+). */
+    var description = ""
+        private set
 
     fun takeStats(): Stats = synchronized(statsLock) {
         val stats = Stats(
@@ -58,7 +81,17 @@ class VideoDecoder(
             decodeMaxMs = decodeNanosMax / 1e6,
             latencyAvgMs = if (latencyCount > 0) latencyMicrosSum / latencyCount / 1e3 else Double.NaN,
             latencyMaxMs = if (latencyCount > 0) latencyMicrosMax / 1e3 else Double.NaN,
+            displayAvgMs = if (displayCount > 0) displayMicrosSum / displayCount / 1e3 else Double.NaN,
+            displayMaxMs = if (displayCount > 0) displayMicrosMax / 1e3 else Double.NaN,
+            coldFrames = coldFrames,
+            coldLatencyMs = if (coldCount > 0) coldMicrosSum / coldCount / 1e3 else Double.NaN,
         )
+        displayMicrosSum = 0
+        displayMicrosMax = 0
+        displayCount = 0
+        coldFrames = 0
+        coldMicrosSum = 0
+        coldCount = 0
         frames = 0
         decodeNanosSum = 0
         decodeNanosMax = 0
@@ -79,11 +112,57 @@ class VideoDecoder(
             codec.reset()
             codec.configure(buildFormat(mime, fps, aggressive = false), surface, null, 0)
         }
+        enableVendorLowLatency()
+        // When the frame really reached the panel, not just the compositor.
+        renderThread.start()
+        try {
+            codec.setOnFrameRenderedListener({ _, ptsMicros, renderNanos ->
+                val offset = clockOffsetMicros
+                if (offset == Long.MIN_VALUE) return@setOnFrameRenderedListener
+                val latency = renderNanos / 1000 + offset - ptsMicros
+                if (latency in 0L..2_000_000L) synchronized(statsLock) {
+                    displayMicrosSum += latency
+                    if (latency > displayMicrosMax) displayMicrosMax = latency
+                    displayCount++
+                }
+            }, Handler(renderThread.looper))
+        } catch (e: Exception) {
+            Log.w(TAG, "No render timestamps on this device", e)
+        }
         codec.start()
         outputThread = Thread(::drainOutput, "screeaner-decoder-out").apply {
             priority = Thread.MAX_PRIORITY
             start()
         }
+    }
+
+    /**
+     * Android 12+: the decoder lists its vendor parameters. Any low-latency switch
+     * it declares is turned on (on top of the guesses in [buildFormat]).
+     */
+    private fun enableVendorLowLatency() {
+        val name = try {
+            codec.name
+        } catch (_: Exception) {
+            "?"
+        }
+        var enabled = emptyList<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                enabled = codec.supportedVendorParameters.filter { key ->
+                    val k = key.lowercase()
+                    (k.contains("low-latency") || k.contains("lowlatency") || k.contains("low_latency")) &&
+                        (k.endsWith("enable") || k.endsWith("enabled") || k.endsWith("mode"))
+                }
+                if (enabled.isNotEmpty()) {
+                    codec.setParameters(Bundle().apply { enabled.forEach { putInt(it, 1) } })
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Vendor parameters unavailable", e)
+                enabled = emptyList()
+            }
+        }
+        description = name + if (enabled.isEmpty()) "" else " · baixa latência: " + enabled.joinToString(", ")
     }
 
     private fun buildFormat(mime: String, fps: Int, aggressive: Boolean): MediaFormat {
@@ -157,8 +236,11 @@ class VideoDecoder(
                     val now = System.nanoTime()
                     val start = queuedAt.remove(info.presentationTimeUs)
                     val offset = clockOffsetMicros
+                    val cold = lastOutputNanos != 0L && now - lastOutputNanos > COLD_GAP_NANOS
+                    lastOutputNanos = now
                     synchronized(statsLock) {
                         frames++
+                        if (cold) coldFrames++
                         if (start != null) {
                             val decode = now - start
                             decodeNanosSum += decode
@@ -171,6 +253,10 @@ class VideoDecoder(
                                 latencyMicrosSum += latency
                                 if (latency > latencyMicrosMax) latencyMicrosMax = latency
                                 latencyCount++
+                                if (cold) {
+                                    coldMicrosSum += latency
+                                    coldCount++
+                                }
                             }
                         }
                     }
@@ -195,9 +281,13 @@ class VideoDecoder(
         } catch (_: Exception) {
         }
         codec.release()
+        renderThread.quitSafely()
     }
 
     companion object {
+        /** A frame after this long without one counts as "cold". */
+        private const val COLD_GAP_NANOS = 500_000_000L
+
         private const val TAG = "ScreeanerDecoder"
 
         fun mimeFor(codecName: String): String =

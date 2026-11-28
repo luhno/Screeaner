@@ -32,6 +32,10 @@ class SessionRecorder(private val context: Context) {
     @Volatile private var startedAt = 0L
     private var rows = 0
     private val latencies = ArrayList<Double>()
+    private val displayLatencies = ArrayList<Double>()
+    private val encodes = ArrayList<Double>()
+    private val coldLatencies = ArrayList<Double>()
+    private var coldFrames = 0
     private var fpsSum = 0L
     private var mbpsSum = 0.0
     private var lossSum = 0.0
@@ -83,6 +87,10 @@ class SessionRecorder(private val context: Context) {
             startedAt = SystemClock.elapsedRealtime()
             rows = 0
             latencies.clear()
+            displayLatencies.clear()
+            encodes.clear()
+            coldLatencies.clear()
+            coldFrames = 0
             fpsSum = 0
             mbpsSum = 0.0
             lossSum = 0.0
@@ -112,6 +120,8 @@ class SessionRecorder(private val context: Context) {
                     num(stream.packetLossPct, 2), stream.framesLost.toString(), stream.keyframeRequests.toString(),
                     num(device.cpuPct, 1), num(device.memoryMb, 1), device.batteryPct.toString(),
                     num(device.batteryTempC, 1), device.thermal,
+                    num(stream.encodeMaxMs, 2), num(stream.displayAvgMs, 2), num(stream.displayMaxMs, 2),
+                    stream.coldFrames.toString(), num(stream.coldLatencyMs, 2),
                 ).joinToString(",")
             )
             out.write("\n")
@@ -119,6 +129,10 @@ class SessionRecorder(private val context: Context) {
             if (rows % 5 == 0) out.flush()
 
             if (!stream.latencyAvgMs.isNaN()) latencies += stream.latencyAvgMs
+            if (!stream.displayAvgMs.isNaN()) displayLatencies += stream.displayAvgMs
+            if (!stream.encodeMs.isNaN() && stream.fps > 0) encodes += stream.encodeMs
+            coldFrames += stream.coldFrames
+            if (!stream.coldLatencyMs.isNaN()) coldLatencies += stream.coldLatencyMs
             fpsSum += stream.fps
             mbpsSum += stream.mbps
             lossSum += stream.packetLossPct
@@ -159,6 +173,12 @@ class SessionRecorder(private val context: Context) {
             "amostras: $rows s",
             "latência Mac→tela: média ${num(sorted.average(), 1)} ms · p50 ${num(percentile(0.5), 1)} ms" +
                 " · p95 ${num(percentile(0.95), 1)} ms · máx ${num(sorted.lastOrNull() ?: Double.NaN, 1)} ms",
+            "latência até acender no painel: " + (if (displayLatencies.isEmpty()) "n/d" else
+                "média ${num(displayLatencies.average(), 1)} ms · p95 ${num(displayLatencies.sorted()[((displayLatencies.size - 1) * 0.95).toInt()], 1)} ms"),
+            "encode no Mac: " + (if (encodes.isEmpty()) "n/d" else
+                "média ${num(encodes.average(), 1)} ms · p95 ${num(encodes.sorted()[((encodes.size - 1) * 0.95).toInt()], 1)} ms"),
+            "quadros frios (após pausa): $coldFrames" +
+                (if (coldLatencies.isEmpty()) "" else " · latência média ${num(coldLatencies.average(), 1)} ms"),
             "transferência média por quadro: ${num(transferSum / n, 2)} ms",
             "fps médio: ${num(fpsSum.toDouble() / n, 1)} · bitrate médio: ${num(mbpsSum / n, 1)} Mbps",
             "perda média: ${num(lossSum / n, 2)} % · quadros perdidos: $framesLost · keyframes pedidos: $keyframes",
@@ -222,6 +242,7 @@ class SessionRecorder(private val context: Context) {
         const val HEADER = "t_s,transport,fps,mbps,latency_avg_ms,latency_max_ms,encode_ms,network_ms," +
             "transfer_avg_ms,transfer_max_ms," +
             "decode_avg_ms,decode_max_ms,packet_loss_pct,frames_lost,keyframe_requests," +
-            "cpu_pct,memory_mb,battery_pct,battery_temp_c,thermal"
+            "cpu_pct,memory_mb,battery_pct,battery_temp_c,thermal," +
+            "encode_max_ms,display_avg_ms,display_max_ms,cold_frames,cold_latency_ms"
     }
 }

@@ -111,6 +111,10 @@ class StreamClient(
     /** What the Mac offered: its bundled tablet app. */
     data class UpdateOffer(val versionName: String, val versionCode: Int, val size: Int, val sha256: String)
 
+    /** The decoder in use and its low-latency switches, for test sessions. */
+    @Volatile var decoderDescription = ""
+        private set
+
     /** What the Mac said it is sending; null until a stream starts. */
     @Volatile var streamInfo: StreamInfo? = null
         private set
@@ -152,6 +156,9 @@ class StreamClient(
     private var transferNanosSum = 0L // guarded by transferLock
     private var transferNanosMax = 0L
     private var transferCount = 0
+    private var encodeMicrosSum = 0L // guarded by transferLock
+    private var encodeMicrosMax = 0
+    private var encodeCount = 0
     /** Plain messages ([type][len][payload]) the writer thread seals and sends. */
     private val outbox = LinkedBlockingQueue<ByteArray>()
     private val badUntil = ConcurrentHashMap<Discovery.Endpoint, Long>()
@@ -608,6 +615,15 @@ class StreamClient(
                         decoder?.release()
                         decoder = VideoDecoder(info.codec, info.width, info.height, info.fps, surface).also {
                             it.clockOffsetMicros = clockOffsetMicros
+                            decoderDescription = it.description
+                        }
+                        // The panel follows the stream (e.g. stays at 120 Hz instead of dropping when idle).
+                        if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            try {
+                                surface.setFrameRate(info.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                            } catch (e: Exception) {
+                                Log.w(TAG, "setFrameRate refused", e)
+                            }
                         }
                         if (!gotConfig) {
                             gotConfig = true
@@ -737,6 +753,9 @@ class StreamClient(
             transferNanosSum += transferNanos
             if (transferNanos > transferNanosMax) transferNanosMax = transferNanos
             transferCount++
+            encodeMicrosSum += encodeMicros
+            if (encodeMicros > encodeMicrosMax) encodeMicrosMax = encodeMicros
+            encodeCount++
         }
         val accepted = decoder?.feed(data, offset, length, pts, isKey) ?: return
         if (!accepted) requestKeyframe()
@@ -875,7 +894,14 @@ class StreamClient(
         val rttMicros = (rttNanos / 1000).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         val transferAvgMs: Double
         val transferMaxMs: Double
+        val encodeAvgMs: Double
+        val encodeMaxMs: Double
         synchronized(transferLock) {
+            encodeAvgMs = if (encodeCount > 0) encodeMicrosSum / encodeCount / 1000.0 else lastEncodeMicros / 1000.0
+            encodeMaxMs = if (encodeCount > 0) encodeMicrosMax / 1000.0 else Double.NaN
+            encodeMicrosSum = 0
+            encodeMicrosMax = 0
+            encodeCount = 0
             transferAvgMs = if (transferCount > 0) transferNanosSum / transferCount / 1e6 else 0.0
             transferMaxMs = transferNanosMax / 1e6
             transferNanosSum = 0
@@ -897,7 +923,7 @@ class StreamClient(
                 mbps = bytes * 8 / 1e6,
                 latencyAvgMs = decoded.latencyAvgMs,
                 latencyMaxMs = decoded.latencyMaxMs,
-                encodeMs = lastEncodeMicros / 1000.0,
+                encodeMs = encodeAvgMs,
                 networkMs = rttNanos / 2e6,
                 transferAvgMs = transferAvgMs,
                 transferMaxMs = transferMaxMs,
@@ -906,6 +932,11 @@ class StreamClient(
                 packetLossPct = if (link[0] > 0) link[1] * 100.0 / link[0] else 0.0,
                 framesLost = link[2],
                 keyframeRequests = keyframeRequests.getAndSet(0),
+                encodeMaxMs = encodeMaxMs,
+                displayAvgMs = decoded.displayAvgMs,
+                displayMaxMs = decoded.displayMaxMs,
+                coldFrames = decoded.coldFrames,
+                coldLatencyMs = decoded.coldLatencyMs,
             )
         )
         return message(Protocol.STATS, stats.array())

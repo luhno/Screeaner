@@ -898,6 +898,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
             "mac: ${info?.macName ?: "?"} · app ${info?.macVersion ?: "?"}",
             "exibição: ${info?.mode ?: displayMode} · posição $displayPosition",
             "stream: $stream · painel ${refreshRate.roundToInt()} Hz",
+            "decoder: ${client?.decoderDescription?.ifEmpty { null } ?: "?"}",
         )
         recordButton.isEnabled = false
         background {

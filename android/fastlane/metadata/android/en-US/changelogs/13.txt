@@ -1,0 +1,4 @@
+0.10.0
+• 120 fps over USB on 120 Hz panels
+• No delay on the first frame after a pause
+• More complete measurements in recorded sessions

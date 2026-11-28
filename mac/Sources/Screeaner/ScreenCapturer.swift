@@ -104,6 +104,17 @@ final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         try await stream.updateConfiguration(config)
     }
 
+    /// New frame rate without restarting the capture (120 fps falling back to 60).
+    func setFrameRate(_ fps: Int) async throws {
+        lock.lock()
+        let stream = self.stream
+        let config = configuration
+        lock.unlock()
+        guard let stream, let config else { return }
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
+        try await stream.updateConfiguration(config)
+    }
+
     /// Shows or hides the Mac's cursor in the video without restarting the capture.
     func setShowsCursor(_ shows: Bool) async throws {
         lock.lock()

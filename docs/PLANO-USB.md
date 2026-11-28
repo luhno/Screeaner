@@ -36,7 +36,7 @@ Ponto de partida: o benchmark de 28/11/2026.
 6. **O painel de 120 Hz não é aproveitado:** a transmissão roda a 60 fps.
 7. **A coluna `encode_ms` mostra só o último quadro de cada segundo.** É preciso média e máximo para medir direito.
 
-## Fase 0 — Medir direito (pequena, primeiro)
+## Fase 0 — Medir direito (pequena, primeiro) · ✅ na 0.10.0
 
 Sem isso, as fases seguintes seriam no escuro.
 
@@ -49,6 +49,11 @@ Sem isso, as fases seguintes seriam no escuro.
 - **Benchmark:** passa a testar também 120 fps e bitrates altos.
 
 ## Fase 1 — Ganhos rápidos, sem mudar o transporte
+
+**Na 0.10.0:** 1.1, 1.2, 1.3, 1.7, a parte "sem economia de energia" do 1.4 e os parâmetros do fabricante do 1.5.
+**Falta:** fatias e HEVC × H.264 (1.4, decidido pelo benchmark), `PerformanceHintManager` (1.5) e o perfil USB de bitrate alto (1.6).
+
+O 1.6 espera a Fase 2 de propósito: a leitura 4 sugere que quadros maiores enfileiram no `adb`.
 
 | # | O quê | Por quê (evidência) | Ganho esperado |
 |---|---|---|---|
