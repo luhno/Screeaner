@@ -34,7 +34,11 @@ android {
     // fetched it (CI does); otherwise the app simply reports it as unavailable.
     val pyrowave = rootProject.file("third_party/pyrowave/CMakeLists.txt")
     if (pyrowave.exists()) {
-        System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkPath = it }
+        // The NDK the CI image has; its folder name is its version, which must match.
+        System.getenv("ANDROID_NDK_LATEST_HOME")?.let { home ->
+            ndkPath = home
+            ndkVersion = File(home).name
+        }
         defaultConfig {
             ndk { abiFilters += "arm64-v8a" }
             externalNativeBuild {
