@@ -37,8 +37,8 @@ struct DotLabel: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(Dot.mono(10.5))
-            .tracking(1.2)
+            .font(Dot.mono(10))
+            .tracking(1.1)
             .foregroundStyle(Dot.inkSecondary)
     }
 }
@@ -58,9 +58,11 @@ struct DotSegmented<Value: Hashable>: View {
     let options: [(label: String, value: Value)]
     @Binding var selection: Value
     var mono = false
+    /// Shorter segments for rows inside a section.
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: compact ? 2 : 4) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
                 let selected = option.value == selection
@@ -71,18 +73,19 @@ struct DotSegmented<Value: Hashable>: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .minimumScaleFactor(0.75)
-                        .font(mono ? Dot.mono(12, selected ? .medium : .regular) : Dot.text(12.5, selected ? .semibold : .regular))
+                        .font(mono ? Dot.mono(compact ? 11 : 12, selected ? .medium : .regular)
+                              : Dot.text(compact ? 11.5 : 12.5, selected ? .semibold : .regular))
                         .foregroundStyle(selected ? Dot.canvas : Dot.inkSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Dot.ink : Color.clear))
+                        .frame(maxWidth: .infinity, minHeight: compact ? 22 : 28)
+                        .background(RoundedRectangle(cornerRadius: compact ? 6 : 8).fill(selected ? Dot.ink : Color.clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Dot.surface))
+        .padding(compact ? 2 : 3)
+        .background(RoundedRectangle(cornerRadius: compact ? 8 : 11).fill(Dot.surface))
     }
 }
 
@@ -94,18 +97,19 @@ struct DotToggleStyle: ToggleStyle {
         } label: {
             HStack {
                 configuration.label
-                    .font(Dot.text(13))
+                    .font(Dot.text(12.5))
                     .foregroundStyle(Dot.ink)
-                Spacer(minLength: 12)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 10)
                 ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                     Capsule()
                         .fill(configuration.isOn ? Dot.ink : Color.clear)
                         .overlay(Capsule().stroke(Dot.lineStrong, lineWidth: 1))
-                        .frame(width: 38, height: 22)
+                        .frame(width: 30, height: 18)
                     Circle()
                         .fill(configuration.isOn ? Dot.canvas : Dot.inkSecondary)
-                        .frame(width: 14, height: 14)
-                        .padding(.horizontal, 4)
+                        .frame(width: 11, height: 11)
+                        .padding(.horizontal, 3.5)
                 }
                 .animation(.easeOut(duration: 0.15), value: configuration.isOn)
             }
@@ -121,10 +125,10 @@ struct DotButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Dot.text(12.5, primary ? .semibold : .medium))
+            .font(Dot.text(12, primary ? .semibold : .medium))
             .foregroundStyle(primary ? Dot.canvas : Dot.ink)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 28)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 24)
             .background(Capsule().fill(primary ? Dot.ink : Color.clear))
             .overlay(Capsule().stroke(primary ? Color.clear : Dot.lineStrong, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)

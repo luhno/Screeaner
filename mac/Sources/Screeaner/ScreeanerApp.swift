@@ -43,7 +43,12 @@ struct MenuView: View {
     @AppStorage(SettingsKey.usb120) private var usb120 = true
     @AppStorage(SettingsKey.usbDirect) private var usbDirect = false
     @AppStorage(SettingsKey.profile) private var profile = StreamProfile.balanced.rawValue
-    @State private var showPaired = false
+    // Sections remember whether they were open; all start closed (the menu is for quick use).
+    @AppStorage("ui.open.video") private var openVideo = false
+    @AppStorage("ui.open.connection") private var openConnection = false
+    @AppStorage("ui.open.general") private var openGeneral = false
+    @AppStorage("ui.open.internet") private var openInternet = false
+    @AppStorage("ui.open.paired") private var showPaired = false
     @State private var contentHeight: CGFloat = 0
 
     /// Taller than this, the middle of the menu scrolls (header and footer stay put).
@@ -53,7 +58,7 @@ struct MenuView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             header
             if let notice = model.notice { noticeBanner(notice) }
             ScrollView(.vertical, showsIndicators: contentHeight > maxScrollHeight) {
@@ -66,8 +71,8 @@ struct MenuView: View {
             .onPreferenceChange(ContentHeightKey.self) { contentHeight = $0 }
             footer
         }
-        .padding(18)
-        .frame(width: 360)
+        .padding(14)
+        .frame(width: 340)
         .background(Dot.canvas)
         .foregroundStyle(Dot.ink)
         .environment(\.colorScheme, .dark)
@@ -75,14 +80,14 @@ struct MenuView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(model.pairingRequests) { request in
                 PairingRequestView(request: request) { decision in
                     model.respond(to: request, decision: decision)
                 }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Dot.surface))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Dot.signal, lineWidth: 1))
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Dot.surface))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Dot.signal, lineWidth: 1))
             }
             if model.tablets.isEmpty {
                 waiting
@@ -90,9 +95,6 @@ struct MenuView: View {
                 ForEach(model.tablets) { tablet in card(tablet) }
             }
             settings
-            onlineSection
-            paired
-            updateSection
             if !model.hasScreenPermission || !model.hasInputPermission {
                 permissions
             }
@@ -102,7 +104,7 @@ struct MenuView: View {
     private func noticeBanner(_ notice: Notice) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             DotMarker(color: notice.isError ? Dot.signal : Dot.ink)
-            Text(notice.text).font(Dot.text(12.5))
+            Text(notice.text).font(Dot.text(12))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 4)
@@ -114,16 +116,16 @@ struct MenuView: View {
             .buttonStyle(.plain)
             .help("Fechar")
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Dot.surface))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(notice.isError ? Dot.signal : Dot.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Dot.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(notice.isError ? Dot.signal : Dot.line, lineWidth: 1))
     }
 
     private var header: some View {
         HStack(alignment: .center) {
             Text("SCREEANER")
-                .font(Dot.display(20))
+                .font(Dot.display(18))
                 .tracking(0.8)
             Spacer()
             HStack(spacing: 6) {
@@ -137,16 +139,17 @@ struct MenuView: View {
     }
 
     private var waiting: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(model.status).font(Dot.text(14, .medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Text(usbHint).font(Dot.text(12)).foregroundStyle(Dot.inkSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            DotMarker(color: Dot.inkSecondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.status).font(Dot.text(13, .medium))
+                Text(usbHint).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Dot.surface))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Dot.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Dot.surface))
     }
 
     private func card(_ tablet: TabletRow) -> some View {
@@ -183,93 +186,101 @@ struct MenuView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Dot.surface))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Dot.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Dot.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Dot.line, lineWidth: 1))
     }
 
+    /// The profile up front (what changes most often); everything else in closed sections
+    /// with a one-line summary, so the menu stays short (a menu-bar panel is a glance, not a window).
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            section("00 / Perfil") {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                DotLabel(text: "Perfil")
                 DotSegmented(
                     options: StreamProfile.allCases.map { (label: $0.label, value: $0.rawValue) },
                     selection: $profile
                 )
-                Text(profileHint).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .help(profileHint)
             }
-            section("01 / Resolução") {
-                DotSegmented(options: [(label: "Retina", value: true), (label: "Nativa 1×", value: false)], selection: $hiDPI)
-            }
-            section("02 / Quadros por segundo") {
-                DotSegmented(options: [30, 60, 90, 120].map { (label: "\($0)", value: $0) }, selection: $fps, mono: true)
-            }
-            section("03 / Qualidade máxima · Mbps") {
-                DotSegmented(options: [10, 20, 40, 80].map { (label: "\($0)", value: $0) }, selection: $bitrate, mono: true)
-            }
-            section("04 / Codec") {
-                DotSegmented(
-                    options: [(label: "H.264", value: Codec.h264.rawValue), (label: "HEVC", value: Codec.hevc.rawValue)],
-                    selection: $codec
-                )
-            }
-            if model.macScreenNames.count > 1 {
-                section("05 / Tela espelhada") {
-                    let options = [(label: "Principal", value: "")] + model.macScreenNames.map { (label: $0, value: $0) }
-                    // Long names or many screens do not fit as segments: use a menu.
-                    if options.count <= 3 && model.macScreenNames.allSatisfy({ $0.count <= 14 }) {
-                        DotSegmented(options: options, selection: $mirrorScreen)
-                    } else {
-                        Picker("", selection: $mirrorScreen) {
-                            ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            VStack(alignment: .leading, spacing: 0) {
+                disclosure("Vídeo", summary: videoSummary, isOpen: $openVideo) {
+                    compactRow("Resolução") {
+                        DotSegmented(options: [(label: "Retina", value: true), (label: "Nativa 1×", value: false)],
+                                     selection: $hiDPI, compact: true)
+                    }
+                    compactRow("Quadros/s") {
+                        DotSegmented(options: [30, 60, 90, 120].map { (label: "\($0)", value: $0) },
+                                     selection: $fps, mono: true, compact: true)
+                    }
+                    compactRow("Mbps máx.") {
+                        DotSegmented(options: [10, 20, 40, 80].map { (label: "\($0)", value: $0) },
+                                     selection: $bitrate, mono: true, compact: true)
+                    }
+                    compactRow("Codec") {
+                        DotSegmented(
+                            options: [(label: "H.264", value: Codec.h264.rawValue), (label: "HEVC", value: Codec.hevc.rawValue)],
+                            selection: $codec, compact: true
+                        )
+                    }
+                    if model.macScreenNames.count > 1 {
+                        compactRow("Espelhar") {
+                            Picker("", selection: $mirrorScreen) {
+                                Text("Tela principal").tag("")
+                                ForEach(model.macScreenNames, id: \.self) { Text($0).tag($0) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.small)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
+                        if !mirrorScreen.isEmpty && !model.macScreenNames.contains(mirrorScreen) {
+                            hint("“\(mirrorScreen)” não está conectada: espelhando a tela principal.")
+                        }
                     }
-                    if !mirrorScreen.isEmpty && !model.macScreenNames.contains(mirrorScreen) {
-                        Text("“\(mirrorScreen)” não está conectada: espelhando a tela principal.")
-                            .font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            VStack(spacing: 0) {
-                toggleRow("Bitrate adaptativo", isOn: $adaptiveBitrate)
-                toggleRow("UDP com correção de erros no Wi‑Fi", isOn: $udpOverWifi)
-                toggleRow("120 fps pelo cabo (painéis de 120 Hz)", isOn: $usb120)
-                toggleRow("USB direto, sem depuração USB (experimental)", isOn: $usbDirect)
-                if !model.usbDirectStatus.isEmpty {
-                    Text(model.usbDirectStatus).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
+                    Text(profile == StreamProfile.balanced.rawValue
+                         ? "Valem no perfil Equilibrado; Trabalho e Jogo ajustam alguns por conta própria."
+                         : "O perfil \((StreamProfile(rawValue: profile) ?? .balanced).label) ajusta alguns destes por conta própria.")
+                        .font(Dot.text(10.5)).foregroundStyle(Dot.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, 4)
+                        .padding(.top, 2)
                 }
-                toggleRow("USB automático (adb)", isOn: $autoAdb)
-                    .disabled(!model.adbAvailable)
-                    .opacity(model.adbAvailable ? 1 : 0.45)
-                toggleRow("Abrir o app no tablet ao conectar o USB", isOn: $autoOpenApp)
-                    .disabled(!model.adbAvailable || !autoAdb)
-                    .opacity(model.adbAvailable && autoAdb ? 1 : 0.45)
-                toggleRow("Área de transferência compartilhada", isOn: $clipboard)
-                toggleRow("Abrir o Screeaner ao iniciar o Mac", isOn: Binding(
-                    get: { model.launchAtLoginEnabled || model.launchAtLoginNeedsApproval },
-                    set: { model.setLaunchAtLogin($0) }
-                ))
-                if model.launchAtLoginNeedsApproval {
-                    HStack(spacing: 8) {
-                        Text("Falta aprovar em Ajustes › Itens de Início.")
-                            .font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                        Spacer()
-                        Button("Abrir") { model.openLoginItemsSettings() }.buttonStyle(DotButtonStyle())
+                disclosure("Conexão", summary: connectionSummary, isOpen: $openConnection) {
+                    toggleRow("Bitrate adaptativo", isOn: $adaptiveBitrate)
+                    toggleRow("UDP com correção de erros no Wi‑Fi", isOn: $udpOverWifi)
+                    toggleRow("120 fps pelo cabo (painéis de 120 Hz)", isOn: $usb120)
+                    toggleRow("USB direto, sem depuração (experimental)", isOn: $usbDirect)
+                    if !model.usbDirectStatus.isEmpty { hint(model.usbDirectStatus) }
+                    toggleRow("USB automático (adb)", isOn: $autoAdb)
+                        .disabled(!model.adbAvailable)
+                        .opacity(model.adbAvailable ? 1 : 0.45)
+                    toggleRow("Abrir o app no tablet ao conectar o USB", isOn: $autoOpenApp)
+                        .disabled(!model.adbAvailable || !autoAdb)
+                        .opacity(model.adbAvailable && autoAdb ? 1 : 0.45)
+                }
+                disclosure("Internet", summary: internetSummary, isOpen: $openInternet) {
+                    onlineSection
+                }
+                disclosure("Tablets autorizados", summary: pairedSummary, isOpen: $showPaired) {
+                    paired
+                }
+                disclosure("Geral", summary: generalSummary, isOpen: $openGeneral) {
+                    toggleRow("Área de transferência compartilhada", isOn: $clipboard)
+                    toggleRow("Abrir o Screeaner ao iniciar o Mac", isOn: Binding(
+                        get: { model.launchAtLoginEnabled || model.launchAtLoginNeedsApproval },
+                        set: { model.setLaunchAtLogin($0) }
+                    ))
+                    if model.launchAtLoginNeedsApproval {
+                        HStack(spacing: 8) {
+                            hint("Falta aprovar em Ajustes › Itens de Início.")
+                            Spacer()
+                            Button("Abrir") { model.openLoginItemsSettings() }.buttonStyle(DotButtonStyle())
+                        }
                     }
-                    .padding(.vertical, 6)
+                    toggleRow("Atualizar sozinho pelo GitHub", isOn: $autoUpdate)
                 }
             }
-            .overlay(alignment: .top) { Rectangle().fill(Dot.line).frame(height: 1) }
-            if !model.tablets.isEmpty {
-                Text(usbHint).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .overlay(alignment: .bottom) { Rectangle().fill(Dot.line).frame(height: 1) }
         }
         .onChange(of: hiDPI) { _ in model.restartSessions() }
         .onChange(of: fps) { _ in model.restartSessions() }
@@ -283,30 +294,80 @@ struct MenuView: View {
         .onChange(of: clipboard) { model.clipboardSettingChanged($0) }
         .onChange(of: mirrorScreen) { _ in model.restartSessions(onlyMirror: true) }
         .onChange(of: autoAdb) { model.autoAdbChanged($0) }
+        .onChange(of: autoUpdate) { on in if on { model.checkForUpdates() } }
     }
 
-    /// Updates from GitHub Releases: the switch, the state and what can be done now.
-    private var updateSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            toggleRow("Atualizar sozinho pelo GitHub", isOn: $autoUpdate)
-            HStack(alignment: .center, spacing: 8) {
-                DotMarker(color: updateNeedsAttention ? Dot.signal : Dot.inkSecondary)
-                Text(updateText).font(Dot.text(12)).foregroundStyle(Dot.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                switch model.update {
-                case .available:
-                    Button("Baixar e instalar") { model.installUpdate() }.buttonStyle(DotButtonStyle(primary: true))
-                case .ready:
-                    Button("Instalar agora") { model.installUpdate() }.buttonStyle(DotButtonStyle(primary: true))
-                case .checking, .downloading, .installing:
-                    EmptyView()
-                default:
-                    Button("Verificar") { model.checkForUpdates() }.buttonStyle(DotButtonStyle())
+    // MARK: - Section summaries (what a closed section shows)
+
+    private var videoSummary: String {
+        "\(hiDPI ? "Retina" : "1×") · \(fps) fps · \(bitrate) Mbps · \(codec == Codec.hevc.rawValue ? "HEVC" : "H.264")"
+    }
+
+    private var connectionSummary: String {
+        var parts: [String] = []
+        if usbDirect { parts.append("USB direto") }
+        if autoAdb && model.adbAvailable { parts.append("adb") }
+        if udpOverWifi { parts.append("UDP") }
+        if usb120 { parts.append("120 fps") }
+        return parts.isEmpty ? "padrão" : parts.joined(separator: " · ")
+    }
+
+    private var internetSummary: String {
+        guard model.online.enabled else { return "desligado" }
+        return model.online.reachable ? "ligado" : "ligado · ver"
+    }
+
+    private var pairedSummary: String {
+        "\(model.pairedTablets.count)" + (favoriteCount > 0 ? " · ★ \(favoriteCount)" : "")
+    }
+
+    private var generalSummary: String {
+        autoUpdate ? "atualiza sozinho" : "atualização manual"
+    }
+
+    /// A section title that opens and closes, with its summary on the right.
+    private func disclosure<Content: View>(_ title: String, summary: String, isOpen: Binding<Bool>,
+                                           @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.wrappedValue.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    DotLabel(text: title)
+                    Spacer(minLength: 8)
+                    Text(summary).font(Dot.mono(10)).foregroundStyle(Dot.inkSecondary)
+                        .lineLimit(1).truncationMode(.tail)
+                    Text("›").font(Dot.text(13, .medium)).foregroundStyle(Dot.inkSecondary)
+                        .rotationEffect(.degrees(isOpen.wrappedValue ? 90 : 0))
                 }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), \(summary)")
+            .accessibilityHint(isOpen.wrappedValue ? "Recolher" : "Expandir")
+            if isOpen.wrappedValue {
+                VStack(alignment: .leading, spacing: 0) { content() }
+                    .padding(.bottom, 8)
             }
         }
-        .onChange(of: autoUpdate) { on in if on { model.checkForUpdates() } }
+        .overlay(alignment: .top) { Rectangle().fill(Dot.line).frame(height: 1) }
+    }
+
+    /// Label on the left, control on the right: one line per setting.
+    private func compactRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            Text(title).font(Dot.text(12)).foregroundStyle(Dot.inkSecondary)
+                .frame(width: 70, alignment: .leading)
+            content()
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(Dot.text(11)).foregroundStyle(Dot.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 3)
     }
 
     private var updateNeedsAttention: Bool {
@@ -318,15 +379,13 @@ struct MenuView: View {
 
     private var updateText: String {
         switch model.update {
-        case .idle: return "v\(Proto.appVersion) · procura versões novas no GitHub"
-        case .checking: return "Procurando versões novas…"
-        case .upToDate(let date): return "v\(Proto.appVersion) é a mais nova · \(date.formatted(date: .omitted, time: .shortened))"
+        case .idle: return "v\(Proto.appVersion)"
+        case .checking: return "v\(Proto.appVersion) · procurando versão nova…"
+        case .upToDate: return "v\(Proto.appVersion) · atualizado"
         case .available(let version): return "v\(version) disponível"
         case .downloading(let version): return "Baixando a v\(version)…"
         case .ready(let version):
-            return model.liveCount > 0
-                ? "v\(version) pronta: instala quando a transmissão terminar"
-                : "v\(version) pronta para instalar"
+            return model.liveCount > 0 ? "v\(version) instala ao fim da transmissão" : "v\(version) pronta"
         case .installing(let version): return "Instalando a v\(version)…"
         case .failed(let message): return message
         }
@@ -334,7 +393,7 @@ struct MenuView: View {
 
     /// Internet access with no server in between: the switch and what the router said.
     private var onlineSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             toggleRow("Acesso pela internet (sem servidor)", isOn: Binding(
                 get: { model.online.enabled },
                 set: { model.setOnlineAccess($0) }
@@ -347,9 +406,7 @@ struct MenuView: View {
                     if let address = online.ipv6.first {
                         onlineLine("IPv6 · \(address)", ok: true)
                         if online.ipv6Opened != true {
-                            Text("Se o tablet não conectar de fora, libere no roteador a entrada IPv6 das portas TCP e UDP \(Proto.port) para este Mac (firewall IPv6).")
-                                .font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            hint("Se o tablet não conectar de fora, libere no roteador a entrada IPv6 das portas TCP e UDP \(Proto.port) para este Mac.")
                         }
                     } else {
                         onlineLine("IPv6 · sem endereço global (ative o IPv6 no roteador)", ok: false)
@@ -370,9 +427,7 @@ struct MenuView: View {
                     onlineLine("Última conexão de fora: \(online.lastRemoteName ?? "tablet"), \(date.formatted(date: .omitted, time: .shortened))", ok: true)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Só tablets já pareados entram pela internet, criptografados de ponta a ponta. Conecte uma vez em casa: o tablet aprende o endereço sozinho.")
-                        .font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    hint("Só tablets já pareados entram, com criptografia de ponta a ponta. Conecte uma vez em casa.")
                     Spacer(minLength: 4)
                     Button("Verificar") { model.refreshOnlineAccess() }.buttonStyle(DotButtonStyle())
                 }
@@ -408,33 +463,17 @@ struct MenuView: View {
     /// Tablets allowed to connect without a code; removing one makes it pair again.
     /// With a favorite (★) marked, only favorites connect by themselves.
     private var paired: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                showPaired.toggle()
-            } label: {
-                HStack {
-                    DotLabel(text: "Tablets autorizados · \(model.pairedTablets.count)"
-                             + (favoriteCount > 0 ? " · ★ \(favoriteCount)" : ""))
-                    Spacer()
-                    Text(showPaired ? "ocultar" : "mostrar").font(Dot.mono(10.5)).foregroundStyle(Dot.inkSecondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if showPaired {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
                 if model.pairedTablets.isEmpty {
-                    Text("Nenhum ainda. Na primeira conexão, o Mac e o tablet mostram o mesmo código para você confirmar.")
-                        .font(Dot.text(12)).foregroundStyle(Dot.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    hint("Nenhum ainda. Na primeira conexão, o Mac e o tablet mostram o mesmo código para você confirmar.")
                 }
                 if !model.pairedTablets.isEmpty {
-                    Text(favoriteCount == 0
+                    hint(favoriteCount == 0
                          ? "Marque ★ no tablet que deve conectar sozinho, sem código nem aprovação."
                          : (favoritesOnly
-                            ? "Modo favorito: os tablets com ★ conectam sozinhos; os outros pedem aprovação no Mac."
+                            ? "Os tablets com ★ conectam sozinhos; os outros pedem aprovação no Mac."
                             : "Todos os autorizados conectam sozinhos; ★ só marca os preferidos."))
-                        .font(Dot.text(12)).foregroundStyle(Dot.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     if favoriteCount > 0 {
                         toggleRow("Só favoritos conectam sozinhos", isOn: $favoritesOnly)
                     }
@@ -443,32 +482,23 @@ struct MenuView: View {
                     HStack(alignment: .center, spacing: 10) {
                         starButton(favorite: tablet.favorite) { model.setFavorite(tablet.id, !tablet.favorite) }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tablet.name).font(Dot.text(13, .medium))
+                            Text(tablet.name).font(Dot.text(12.5, .medium))
                             Text("pareado em \(tablet.pairedAt.formatted(date: .abbreviated, time: .shortened))")
-                                .font(Dot.mono(10.5)).foregroundStyle(Dot.inkSecondary)
+                                .font(Dot.mono(10)).foregroundStyle(Dot.inkSecondary)
                         }
                         Spacer()
                         Button("Remover") { model.revoke(tablet) }.buttonStyle(DotButtonStyle())
                     }
-                    .padding(.vertical, 6)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Dot.line).frame(height: 1) }
+                    .padding(.vertical, 3)
                 }
             }
-        }
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            DotLabel(text: title)
-            content()
         }
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
         Toggle(title, isOn: isOn)
             .toggleStyle(DotToggleStyle())
-            .padding(.vertical, 9)
-            .overlay(alignment: .bottom) { Rectangle().fill(Dot.line).frame(height: 1) }
+            .padding(.vertical, 5)
     }
 
     private var profileHint: String {
@@ -520,20 +550,37 @@ struct MenuView: View {
         }
     }
 
+    /// Version and updates on one line, addresses and Sair on the other.
     private var footer: some View {
-        HStack(alignment: .center) {
-            let addresses = model.ipAddresses
-            VStack(alignment: .leading, spacing: 2) {
-                Text(addresses.isEmpty ? "sem rede" : addresses.joined(separator: " · "))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                DotMarker(color: updateNeedsAttention ? Dot.signal : Dot.inkSecondary, size: 5)
+                Text(updateText).font(Dot.mono(10)).foregroundStyle(Dot.inkSecondary)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Text("v\(Proto.appVersion)" + (TabletApk.bundled.map { " · tablet v\($0.versionName)" } ?? ""))
+                Spacer(minLength: 4)
+                switch model.update {
+                case .available:
+                    Button("Instalar") { model.installUpdate() }.buttonStyle(DotButtonStyle(primary: true))
+                case .ready:
+                    Button("Instalar agora") { model.installUpdate() }.buttonStyle(DotButtonStyle(primary: true))
+                case .checking, .downloading, .installing:
+                    EmptyView()
+                default:
+                    Button("Verificar") { model.checkForUpdates() }.buttonStyle(DotButtonStyle())
+                }
             }
-            .font(Dot.mono(10.5))
-            .foregroundStyle(Dot.inkSecondary)
-            Spacer()
-            Button("Sair") { NSApp.terminate(nil) }.buttonStyle(DotButtonStyle())
+            HStack(alignment: .center, spacing: 6) {
+                let addresses = model.ipAddresses
+                Text((addresses.isEmpty ? "sem rede" : addresses.joined(separator: " · "))
+                     + (TabletApk.bundled.map { " · tablet v\($0.versionName)" } ?? ""))
+                    .font(Dot.mono(10)).foregroundStyle(Dot.inkSecondary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                Spacer(minLength: 4)
+                Button("Sair") { NSApp.terminate(nil) }.buttonStyle(DotButtonStyle())
+            }
         }
-        .padding(.top, 2)
     }
 
     private func open(_ string: String) {
