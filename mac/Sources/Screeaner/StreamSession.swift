@@ -474,6 +474,8 @@ final class StreamSession {
             case .zoom: injector?.zoom(phase: button, delta: a, x: x, y: y)
             case .cursor: DispatchQueue.main.async { self.setCursorShown(button != 0) }
             }
+        case .pyrowaveProbe:
+            captureQueue.async { self.runPyroWaveProbe() }
         case .keyframeRequest:
             sendKeyframeNow()
         case .ping:
@@ -549,6 +551,25 @@ final class StreamSession {
         cursorShown = shown
         guard let capturer else { return }
         Task { try? await capturer.setShowsCursor(shown) }
+    }
+
+    /// Capture queue. Encodes the last captured frame with PyroWave (docs/PYROWAVE.md)
+    /// and sends the result and the bitstream; the tablet then times the decode.
+    private func runPyroWaveProbe() {
+        guard let frame = lastFrame else {
+            var result = PyroWaveProbe.Result()
+            result.error = "nenhum quadro capturado ainda"
+            connection.send(.pyrowaveSample, PyroWaveProbe.message(result, Data()))
+            return
+        }
+        let rate = fps
+        let (result, bitstream) = PyroWaveProbe.run(frame, fps: rate)
+        connection.send(.pyrowaveSample, PyroWaveProbe.message(result, bitstream))
+        let text = result.ok
+            ? String(format: "PyroWave: encode %.2f ms (mín %.2f · máx %.2f) · %d KB por quadro · %.0f Mbit/s a %d fps",
+                     result.encodeAvgMs, result.encodeMinMs, result.encodeMaxMs, result.bytes / 1024, result.mbps, rate)
+            : "PyroWave: \(result.error ?? "falhou")"
+        DispatchQueue.main.async { self.report(text) }
     }
 
     private func sendKeyframeNow() {

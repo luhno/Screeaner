@@ -30,6 +30,31 @@ android {
         }
     }
 
+    // PyroWave (docs/PYROWAVE.md): compiled only when android/scripts/fetch-pyrowave.sh
+    // fetched it (CI does); otherwise the app simply reports it as unavailable.
+    val pyrowave = rootProject.file("third_party/pyrowave/CMakeLists.txt")
+    if (pyrowave.exists()) {
+        System.getenv("ANDROID_NDK_LATEST_HOME")?.let { ndkPath = it }
+        defaultConfig {
+            ndk { abiFilters += "arm64-v8a" }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DPYROWAVE_DIR=${pyrowave.parentFile.absolutePath}",
+                        "-DANDROID_STL=c++_static",
+                        "-DCMAKE_BUILD_TYPE=Release",
+                    )
+                }
+            }
+        }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

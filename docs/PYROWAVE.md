@@ -35,11 +35,26 @@ Há outros ganhos:
    - **Tablet:** o PyroWave original documenta o build com Android NDK (arm64), em Vulkan. A GPU do Tab S10+ tem Vulkan 1.3.
 3. **APIs ainda instáveis.** Tanto o PyroWave quanto o emberwave dizem que a API em C ainda pode mudar.
 
+## Decisão: o PyroWave original nos dois lados
+
+Olhando os repositórios por dentro, o original já resolve o Mac sem precisar do emberwave.
+
+- **Mac:** o PyroWave original tem um port para Metal ([`metal/`](https://github.com/Themaister/pyrowave/tree/master/metal)) que não depende de mais nada.
+  - Os shaders já vêm embutidos e a API em C recebe direto o IOSurface da captura, sem cópia.
+  - Não precisa de Rust, Vulkan nem MoltenVK.
+  - O próprio README do port diz que ele é cerca de 2× mais rápido que a versão Vulkan rodando no macOS.
+  - Está copiado em `mac/Sources/PyroWaveMetal`, com a licença MIT.
+- **Tablet:** a API em C do original, em Vulkan, compilada pelo NDK no build do app.
+  - O `android/scripts/fetch-pyrowave.sh` baixa uma versão fixa do repositório.
+  - O código está em `android/app/src/main/cpp`.
+  - No Android, o decode usa o "caminho fragment", que o PyroWave recomenda para GPUs móveis.
+- **emberwave:** fica como reserva. Ele gera o mesmo formato, então pode substituir qualquer um dos lados se for preciso.
+
 ## Plano
 
 | Etapa | O quê | Resultado |
 |---|---|---|
-| P0 · prova de conceito | Compilar o PyroWave para Android (NDK arm64) e o emberwave ou o port Metal para macOS no CI. Medir encode e decode de um quadro 2800×1752 nos seus aparelhos com um botão no Benchmark. | Números reais. Decide se vale seguir. |
+| P0 · prova de conceito · ✅ na 0.10.0 | O botão **Testar PyroWave**, no painel do tablet, pede ao Mac para codificar o quadro atual (60×, medindo). O quadro vai ao tablet, que o decodifica 60× na GPU e mostra os dois tempos. O resultado também é gravado na sessão. | Números reais. Decide se vale seguir. |
 | P1 · depois da Fase 2 (AOA) | Novo codec `pyrowave`, combinado no hello e oferecido **só pelo cabo, com banda medida ≥ 300 Mbit/s**. O Mac codifica a partir da captura (IOSurface → textura) e o tablet decodifica direto para a superfície (Vulkan → `ANativeWindow`). | Perfil **Jogo** com codec PyroWave pelo USB. |
 | P2 · rede | Opção experimental no Wi‑Fi 6E/7, com ajuste de bytes por quadro conforme a perda e degradação parcial do quadro em vez de pedir keyframe. | Experimental. |
 

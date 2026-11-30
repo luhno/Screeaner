@@ -583,6 +583,14 @@
                     android:text="@string/benchmark_start" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/pyrowave"
+                style="@style/Button.Outline"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:text="@string/pyrowave_start" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

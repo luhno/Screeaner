@@ -787,6 +787,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         probeButton.setOnClickListener { toggleLatencyTest() }
         benchmarkButton = findViewById(R.id.benchmark)
         benchmarkButton.setOnClickListener { toggleBenchmark() }
+        findViewById<Button>(R.id.pyrowave).setOnClickListener { startPyroWaveProbe() }
         findViewById<View>(R.id.share).setOnClickListener { shareLastSession() }
     }
 
@@ -1332,6 +1333,27 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
                     StreamClient.DenyReason.CANCELLED_HERE -> getString(R.string.denied_cancelled)
                 }
             )
+        }
+    }
+
+    private fun startPyroWaveProbe() {
+        val current = client
+        if (current == null || !streaming) {
+            probeInfo.text = getString(R.string.probe_unavailable)
+            return
+        }
+        probeInfo.text = getString(if (current.requestPyroWaveProbe()) R.string.pyrowave_running else R.string.pyrowave_old_mac)
+    }
+
+    override fun onPyroWaveResult(text: String) {
+        runOnUiThread {
+            probeInfo.text = text.lineSequence().take(3).joinToString("\n")
+            if (recorder.isRecording) background { recorder.note(text.lines()) }
+            AlertDialog.Builder(this)
+                .setTitle(R.string.pyrowave_start)
+                .setMessage(text)
+                .setPositiveButton(R.string.ok, null)
+                .show()
         }
     }
 

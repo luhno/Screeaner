@@ -87,6 +87,8 @@ class StreamClient(
         fun onUpdateOffer(offer: UpdateOffer) {}
         /** The APK arrived and matched the offer's size and SHA-256. */
         fun onUpdateDownloaded(apk: File, offer: UpdateOffer) {}
+        /** The PyroWave proof of concept finished: Mac encode and tablet decode, for people. */
+        fun onPyroWaveResult(text: String) {}
     }
 
     enum class DenyReason {
@@ -128,6 +130,9 @@ class StreamClient(
         private set
     /** The Mac takes MOUSE and TEXT messages (0.8+); older ones would drop the connection. */
     @Volatile var extendedInput = false
+        private set
+    /** The Mac runs the PyroWave proof of concept (0.10+). */
+    @Volatile var pyroWaveProbe = false
         private set
     @Volatile private var socket: Socket? = null
     /** The socket being connected right now, so stop() can abort the attempt. */
@@ -241,6 +246,42 @@ class StreamClient(
         val payload = ByteBuffer.allocate(18)
             .put(kind.toByte()).put(button.toByte()).putFloat(a).putFloat(b).putFloat(x).putFloat(y)
         queue(Protocol.MOUSE, payload.array())
+    }
+
+    /** Asks the Mac to encode the current frame with PyroWave; false if it can't (older Mac, no stream). */
+    fun requestPyroWaveProbe(): Boolean {
+        if (!isStreaming || !pyroWaveProbe) return false
+        queue(Protocol.PYROWAVE_PROBE, ByteArray(0))
+        return true
+    }
+
+    /** Decodes the Mac's PyroWave frame off the reader thread (it takes a few seconds). */
+    private fun handlePyroWaveSample(plain: ByteArray, offset: Int, size: Int) {
+        if (size < 4) return
+        val jsonLength = ByteBuffer.wrap(plain, offset, 4).int
+        if (jsonLength < 0 || 4 + jsonLength > size) return
+        val json = JSONObject(String(plain, offset + 4, jsonLength, Charsets.UTF_8))
+        val bitstream = plain.copyOfRange(offset + 4 + jsonLength, offset + size)
+        Thread({
+            val mac = if (json.optBoolean("ok")) {
+                String.format(
+                    java.util.Locale.US, "Mac (Metal): encode %.2f ms · mín %.2f · máx %.2f · %d KB por quadro ≈ %.0f Mbit/s a %d fps",
+                    json.optDouble("encodeAvgMs"), json.optDouble("encodeMinMs"), json.optDouble("encodeMaxMs"),
+                    json.optInt("bytes") / 1024, json.optDouble("mbps"), json.optInt("fps"),
+                )
+            } else {
+                "Mac: " + json.optString("error", "falhou")
+            }
+            val tablet = if (json.optBoolean("ok") && bitstream.isNotEmpty()) {
+                val sizes = json.optJSONArray("packets")
+                val packetSizes = IntArray(sizes?.length() ?: 0) { sizes!!.optInt(it) }
+                "Tablet (Vulkan): " + PyroWave.decodeBench(json.optInt("width"), json.optInt("height"), bitstream, packetSizes)
+            } else {
+                ""
+            }
+            val size = "${json.optInt("width")}×${json.optInt("height")}"
+            listener.onPyroWaveResult("PyroWave · $size\n$mac\n$tablet".trim())
+        }, "screeaner-pyrowave").start()
     }
 
     /** Characters typed with the tablet's keyboard layout (see KeyboardBridge). */
@@ -450,6 +491,7 @@ class StreamClient(
             } finally {
                 isStreaming = false
                 extendedInput = false
+                pyroWaveProbe = false
                 latencyTest?.cancel()
                 secure = null
                 closeQuietly(connected)
@@ -614,6 +656,7 @@ class StreamClient(
                         )
                         streamInfo = info
                         extendedInput = versionAtLeast(info.macVersion, 0, 8)
+                        pyroWaveProbe = versionAtLeast(info.macVersion, 0, 10)
                         // A second CONFIG means the size changed (rotation): new decoder, same connection.
                         decoder?.release()
                         decoder = VideoDecoder(info.codec, info.width, info.height, info.fps, surface).also {
@@ -667,6 +710,8 @@ class StreamClient(
                     Protocol.AUDIO -> audio?.write(plain, 1, size)
 
                     Protocol.CLIPBOARD -> listener.onClipboard(String(plain, 1, size, Charsets.UTF_8))
+
+                    Protocol.PYROWAVE_SAMPLE -> handlePyroWaveSample(plain, 1, size)
 
                     Protocol.ENDPOINTS -> macKey?.let { key ->
                         val hosts = JSONObject(String(plain, 1, size, Charsets.UTF_8)).optJSONArray("hosts") ?: JSONArray()

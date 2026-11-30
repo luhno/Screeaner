@@ -15,3 +15,6 @@ android/local.properties
 android/.idea/
 android/.kotlin/
 *.iml
+
+# PyroWave checkout (android/scripts/fetch-pyrowave.sh)
+android/third_party/

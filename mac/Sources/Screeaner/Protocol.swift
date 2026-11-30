@@ -44,6 +44,8 @@ enum MsgType: UInt8 {
     case audio = 19           // mac -> tablet, PCM s16le stereo 48 kHz
     case mouse = 27           // tablet -> mac, [kind u8][button u8][a f32][b f32][x f32][y f32] (see MouseKind)
     case text = 28            // tablet -> mac, [action u8][androidKeyCode u16][scanCode u16][flags u8][UTF-8 text]
+    case pyrowaveProbe = 30   // tablet -> mac, empty: run the PyroWave proof of concept on the current frame
+    case pyrowaveSample = 31  // mac -> tablet, [json length u32][json PyroWaveProbe.Result][bitstream]
     case endpoints = 29       // mac -> tablet, JSON {hosts: [{host, port, udp}]}: where to find this Mac from the internet
 
     case secHello = 20        // tablet -> mac, pairing handshake (see SecureChannel)

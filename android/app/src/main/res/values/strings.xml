@@ -25,6 +25,9 @@
     <string name="probe_no_square">O quadrado de teste não apareceu no vídeo. Tire o cursor do centro da tela e tente de novo.</string>
     <string name="probe_cancelled">Medição interrompida.</string>
     <string name="probe_unavailable">Só dá para medir com a transmissão ativa.</string>
+    <string name="pyrowave_start">Testar PyroWave (codec do Steam)</string>
+    <string name="pyrowave_running">Testando o PyroWave… a tela do Mac fica parada uns segundos</string>
+    <string name="pyrowave_old_mac">Atualize o Screeaner no Mac para a 0.10 para testar o PyroWave.</string>
     <string name="benchmark_start">Benchmark</string>
     <string name="benchmark_stop">Parar benchmark</string>
     <string name="benchmark_started">Testa cada codec, taxa de quadros e o limite por quadro, com movimento padronizado e toque→tela. A tela do Mac pisca e se move durante o teste; não mexa nele.</string>

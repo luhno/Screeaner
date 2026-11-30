@@ -26,6 +26,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: PyroWave for Android (Vulkan codec, docs/PYROWAVE.md)
+        run: bash android/scripts/fetch-pyrowave.sh
       - name: Signing key (when configured)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
