@@ -37,6 +37,8 @@ final class Updater {
     private var latest: Release?
     /// The verified new app, next to this one so the swap is a rename.
     private var prepared: (version: String, app: URL)?
+    /// Where `prepared` goes (see installTarget).
+    private var installTo: URL?
     private var etag: String?
     private var cachedRelease: Release?
 
@@ -158,12 +160,11 @@ final class Updater {
 
     private func download(_ release: Release, thenInstall: Bool) {
         state = .downloading(version: release.version)
-        let current = Bundle.main.bundleURL
-        let parent = current.deletingLastPathComponent()
-        guard current.pathExtension == "app", FileManager.default.isWritableFile(atPath: parent.path) else {
-            state = .failed("Sem permissão para atualizar em \(parent.path): baixe o release à mão")
+        guard let target = Self.installTarget() else {
+            state = .failed("Sem permissão para instalar em Aplicativos: baixe o release à mão")
             return
         }
+        let parent = target.deletingLastPathComponent()
         var request = URLRequest(url: release.zip)
         request.setValue("Screeaner-Mac/\(Proto.appVersion)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 120
@@ -209,6 +210,7 @@ final class Updater {
             return
         }
         prepared = (release.version, app)
+        installTo = target
         state = .ready(version: release.version)
         if thenInstall {
             install(prepared!)
@@ -219,12 +221,18 @@ final class Updater {
 
     private func install(_ update: (version: String, app: URL)) {
         state = .installing(version: update.version)
-        let current = Bundle.main.bundleURL.path
-        // After this process quits: swap the bundles (keeping the old one if anything fails) and relaunch.
+        let current = (installTo ?? Bundle.main.bundleURL).path
+        // After this process quits: swap the bundles (keeping the old one if anything fails),
+        // or put the app in place if there was none there, and relaunch from there.
         let script = """
         while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
         rm -rf "$2.old"
-        if mv "$2" "$2.old" && mv "$3" "$2"; then rm -rf "$2.old"; else mv "$2.old" "$2"; fi
+        if [ -e "$2" ]; then
+          if mv "$2" "$2.old" && mv "$3" "$2"; then rm -rf "$2.old"; else mv "$2.old" "$2"; fi
+        else
+          mv "$3" "$2"
+        fi
+        xattr -dr com.apple.quarantine "$2" 2>/dev/null
         rm -rf "$4"
         open "$2"
         """
@@ -244,6 +252,27 @@ final class Updater {
     }
 
     // MARK: - Checks
+
+    /// Where updates go: over this app, or into Applications when this copy cannot be
+    /// replaced. An app opened straight from Downloads runs from a read-only, randomized
+    /// "AppTranslocation" copy; it is then installed in Applications and opened from there.
+    static func installTarget() -> URL? {
+        let current = Bundle.main.bundleURL
+        let fm = FileManager.default
+        if !isTranslocated, current.pathExtension == "app",
+           fm.isWritableFile(atPath: current.deletingLastPathComponent().path) {
+            return current
+        }
+        let home = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications", isDirectory: true)
+        for folder in [URL(fileURLWithPath: "/Applications", isDirectory: true), home] {
+            if folder == home { try? fm.createDirectory(at: home, withIntermediateDirectories: true) }
+            if fm.isWritableFile(atPath: folder.path) { return folder.appendingPathComponent("Screeaner.app") }
+        }
+        return nil
+    }
+
+    /// macOS runs a downloaded app it has not seen moved from a temporary read-only copy.
+    static var isTranslocated: Bool { Bundle.main.bundlePath.contains("/AppTranslocation/") }
 
     /// nil when `app` may replace this one.
     private static func verify(_ app: URL, version: String, digestChecked: Bool) -> String? {

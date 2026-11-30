@@ -95,6 +95,10 @@ final class AppModel: ObservableObject {
             show("Screeaner atualizado para v\(Proto.appVersion) (antes v\(previous))", sticky: true)
         }
         defaults.set(Proto.appVersion, forKey: "lastRunVersion")
+        if Updater.isTranslocated {
+            show("O Screeaner está rodando de uma cópia temporária do macOS. Arraste-o para Aplicativos "
+                 + "(ou deixe: a próxima atualização se instala lá sozinha) e abra de lá.", sticky: true)
+        }
         ipAddresses = Self.localIPAddresses()
 
         OnlineAccess.shared.onChange = { [weak self] status in
