@@ -986,8 +986,8 @@ class StreamClient(
             StreamSample(
                 transport = when {
                     videoOverUdp -> "UDP+FEC"
-                    link == "wifi" -> "TCP"
-                    else -> WiredLinks.describe(link)
+                    this.link == "wifi" -> "TCP"
+                    else -> WiredLinks.describe(this.link)
                 },
                 fps = decoded.frames,
                 mbps = bytes * 8 / 1e6,

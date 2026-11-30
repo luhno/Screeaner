@@ -121,7 +121,7 @@ class WiredLinks(context: Context) {
         /** "SCRD" */
         const val DISCOVER_MAGIC = 0x53435244
 
-        /** eth* = USB‑C Ethernet; rndis*/ncm*/usb* = USB tethering. */
+        /** "eth…" = USB‑C Ethernet; "rndis…", "ncm…", "usb…" = USB tethering. */
         fun kindOf(name: String): String? = when {
             name.startsWith("eth") -> "ethernet"
             name.startsWith("rndis") || name.startsWith("ncm") || name.startsWith("usb") -> "tether"
