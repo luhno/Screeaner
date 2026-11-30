@@ -116,7 +116,7 @@ final class UsbDirect {
         let version = NSMutableData(length: 2)!
         var transferred = 0
         do {
-            try device.__sendDeviceRequest(
+            try device.__send(
                 Self.request(type: 0xC0, request: 51, index: 0, length: 2),
                 data: version, bytesTransferred: &transferred, completionTimeout: 1
             )
@@ -134,12 +134,12 @@ final class UsbDirect {
         do {
             for (index, text) in strings.enumerated() {
                 let data = NSMutableData(data: Data(text.utf8) + Data([0]))
-                try device.__sendDeviceRequest(
+                try device.__send(
                     Self.request(type: 0x40, request: 52, index: UInt16(index), length: UInt16(data.length)),
                     data: data, bytesTransferred: nil, completionTimeout: 1
                 )
             }
-            try device.__sendDeviceRequest(
+            try device.__send(
                 Self.request(type: 0x40, request: 53, index: 0, length: 0),
                 data: nil, bytesTransferred: nil, completionTimeout: 1
             )
