@@ -118,7 +118,7 @@ final class UsbDirect {
         do {
             try device.sendDeviceRequest(
                 Self.request(type: 0xC0, request: 51, index: 0, length: 2),
-                data: version, bytesTransferred: &transferred, completionTimeout: 1
+                data: version, bytesTransferred: &transferred
             )
         } catch {
             return // not an Android device that speaks AOA: leave it alone
@@ -136,12 +136,12 @@ final class UsbDirect {
                 let data = NSMutableData(data: Data(text.utf8) + Data([0]))
                 try device.sendDeviceRequest(
                     Self.request(type: 0x40, request: 52, index: UInt16(index), length: UInt16(data.length)),
-                    data: data, bytesTransferred: nil, completionTimeout: 1
+                    data: data, bytesTransferred: nil
                 )
             }
             try device.sendDeviceRequest(
                 Self.request(type: 0x40, request: 53, index: 0, length: 0),
-                data: nil, bytesTransferred: nil, completionTimeout: 1
+                data: nil, bytesTransferred: nil
             )
             status("USB direto: tablet trocando para o modo acessório…")
         } catch {
@@ -246,8 +246,7 @@ private final class AccessoryLink {
         alive = false
         lock.unlock()
         guard wasAlive else { return }
-        try? input.abort()
-        try? output.abort()
+        // Destroying the interface fails the pending transfers, which ends the read loop.
         interface.destroy()
         relayQueue.async {
             self.tcp?.cancel()
@@ -263,7 +262,7 @@ private final class AccessoryLink {
         while isAlive {
             var count = 0
             do {
-                try input.sendIORequest(with: buffer, bytesTransferred: &count, completionTimeout: 0)
+                try input.__sendIORequest(with: buffer, bytesTransferred: &count, completionTimeout: 0)
             } catch {
                 if isAlive { report("USB direto: tablet desconectado") }
                 stop()
@@ -355,7 +354,7 @@ private final class AccessoryLink {
         let data = NSMutableData(data: frame)
         var sent = 0
         do {
-            try output.sendIORequest(with: data, bytesTransferred: &sent, completionTimeout: 2)
+            try output.__sendIORequest(with: data, bytesTransferred: &sent, completionTimeout: 2)
         } catch {
             report("USB direto: falha ao enviar (\(error.localizedDescription))")
             stop()
