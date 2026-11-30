@@ -54,6 +54,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var online = OnlineAccess.Status()
     /// Updates from GitHub Releases.
     @Published private(set) var update = Updater.State.idle
+    /// USB direto (Android Open Accessory): what it is doing, "" when idle.
+    @Published private(set) var usbDirectStatus = ""
+    private let usbDirect = UsbDirect()
     /// Recent connection attempts from the internet, to shrug off floods.
     private var internetAttempts: [Date] = []
 
@@ -112,6 +115,9 @@ final class AppModel: ObservableObject {
         }
         Updater.shared.isBusy = { [weak self] in (self?.liveCount ?? 0) > 0 }
         Updater.shared.start()
+
+        usbDirect.onStatus = { [weak self] text in self?.usbDirectStatus = text }
+        usbDirect.setEnabled(UserDefaults.standard.bool(forKey: SettingsKey.usbDirect))
 
         server.onError = { [weak self] message in
             DispatchQueue.main.async { self?.show(message, error: true) }
@@ -307,6 +313,11 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func setUsbDirect(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: SettingsKey.usbDirect)
+        usbDirect.setEnabled(on)
+    }
+
     func checkForUpdates() {
         Updater.shared.checkNow()
     }
@@ -399,6 +410,7 @@ final class AppModel: ObservableObject {
 
     private func tick() {
         ticks += 1
+        if ticks % 2 == 0 { usbDirect.poll() }
         Updater.shared.installIfIdle()
         if !sessions.isEmpty {
             var lines: [ObjectIdentifier: String] = [:]

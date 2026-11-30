@@ -25,6 +25,11 @@
     <string name="probe_no_square">O quadrado de teste não apareceu no vídeo. Tire o cursor do centro da tela e tente de novo.</string>
     <string name="probe_cancelled">Medição interrompida.</string>
     <string name="probe_unavailable">Só dá para medir com a transmissão ativa.</string>
+    <string name="cable_guide">Como ligar por cabo</string>
+    <string name="cable_guide_title">Ligar por cabo, sem internet</string>
+    <string name="cable_guide_text">Pelo cabo a imagem é mais rápida e estável que pelo Wi‑Fi, e nada passa pela internet. O Screeaner escolhe sozinho o melhor caminho ligado.\n\n1 · USB direto (mais simples)\nNo Mac, ligue “USB direto, sem depuração USB”. Conecte o cabo: o Android pergunta “Abrir com o Screeaner?” (marque “sempre”). Sem modo desenvolvedor. Experimental.\n\n2 · USB com depuração (adb)\nOpções do desenvolvedor › Depuração USB ligada, e o adb instalado no Mac (brew install android-platform-tools). É o caminho mais testado.\n\n3 · Cabo de rede (o mais rápido)\nAdaptador USB‑C → Ethernet no tablet e Ethernet no Mac, ligados direto ou por um switch / roteador sem internet. Um hub USB‑C com Ethernet e carga mantém o tablet carregando. Gigabit: espaço para o PyroWave.\n\n4 · Ancoragem USB\nCom o cabo ligado: Configurações › Conexões › Ancoragem › Ancoragem USB. Só funciona se o Mac mostrar uma rede nova em Ajustes › Rede (o macOS não tem driver para o modo RNDIS de muitos aparelhos).\n\nAgora: %1$s</string>
+    <string name="cable_none">nenhum cabo detectado</string>
+    <string name="cable_aoa_open">USB direto aberto</string>
     <string name="pyrowave_start">Testar PyroWave (codec do Steam)</string>
     <string name="pyrowave_running">Testando o PyroWave… a tela do Mac fica parada uns segundos</string>
     <string name="pyrowave_old_mac">Atualize o Screeaner no Mac para a 0.10 para testar o PyroWave.</string>

@@ -8,7 +8,16 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 /** Finds Macs running Screeaner on the local network via Bonjour/mDNS. */
 class Discovery(context: Context) {
-    data class Endpoint(val host: String, val port: Int)
+    /**
+     * [link]: how this endpoint is reached ("aoa", "adb", "ethernet", "tether", "wifi", "internet"; "" = unknown).
+     * [network]: the Android network to bind the socket to (Ethernet next to Wi-Fi needs it).
+     */
+    data class Endpoint(
+        val host: String,
+        val port: Int,
+        val link: String = "",
+        val network: android.net.Network? = null,
+    )
 
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var started = false

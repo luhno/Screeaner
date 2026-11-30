@@ -64,7 +64,14 @@ class StreamClient(
     private val override: StreamOverride? = null,
     /** Where a downloaded update is stored. */
     private val updateDir: File? = null,
+    /** Cable networks (Ethernet, USB tethering) to look for the Mac on first. */
+    private val wired: WiredLinks? = null,
+    /** Local port of the USB direto (accessory) relay, 0 when none. */
+    private val accessoryPort: () -> Int = { 0 },
 ) {
+    /** How the current connection reaches the Mac: aoa, adb, ethernet, tether, wifi or internet. */
+    @Volatile var link = ""
+        private set
     @Volatile private var updateOffer: UpdateOffer? = null
 
     enum class State { SEARCHING, CONNECTING, WAITING, PAIRING, STREAMING }
@@ -368,7 +375,10 @@ class StreamClient(
 
     private fun candidates(): List<Discovery.Endpoint> {
         val list = ArrayList<Discovery.Endpoint>()
-        list += Discovery.Endpoint("127.0.0.1", Protocol.PORT) // USB first: lowest latency
+        // Cables first, fastest first: USB direto, USB through adb, then cable networks.
+        accessoryPort().takeIf { it > 0 }?.let { list += Discovery.Endpoint("127.0.0.1", it, "aoa") }
+        list += Discovery.Endpoint("127.0.0.1", Protocol.PORT, "adb")
+        wired?.let { list += it.discover() }
         manualHost()?.trim()?.takeIf { it.isNotEmpty() }?.let { list += parseHost(it) }
         // A Mac that marked this tablet as favorite: no need to wait for Bonjour.
         trust.favoriteHost()?.let { list += it }
@@ -452,7 +462,8 @@ class StreamClient(
             val local = candidates()
             for (candidate in local) {
                 if (!running) return
-                val attempt = Socket()
+                // A cable network next to Wi-Fi: the socket must use that network.
+                val attempt = candidate.network?.socketFactory?.createSocket() ?: Socket()
                 attemptSocket = attempt
                 try {
                     attempt.tcpNoDelay = true
@@ -482,9 +493,14 @@ class StreamClient(
             }
 
             socket = connected
+            link = when {
+                viaInternet -> "internet"
+                endpoint.link.isNotEmpty() -> endpoint.link
+                else -> "wifi"
+            }
             var outcome = Outcome.FAILED
             try {
-                listener.onState(State.CONNECTING, if (viaInternet) "internet · ${endpoint.host}" else endpoint.host)
+                listener.onState(State.CONNECTING, WiredLinks.describe(link) + " · " + endpoint.host.substringBefore('%'))
                 outcome = serve(connected)
             } catch (e: Exception) {
                 if (running) Log.w(TAG, "Session ended", e)
@@ -618,7 +634,9 @@ class StreamClient(
         }
         secure = session
         listener.onState(State.WAITING, "")
-        outbox.offer(message(Protocol.HELLO, helloJson(wantsUdp = !overUsb).toByteArray(Charsets.UTF_8)))
+        // On a cable, TCP is already loss-free and immediate: no UDP/FEC.
+        val cabled = overUsb || link == "ethernet" || link == "tether"
+        outbox.offer(message(Protocol.HELLO, helloJson(wantsUdp = !cabled).toByteArray(Charsets.UTF_8)))
         val writer = Thread({ writeLoop(socket, output, session) }, "screeaner-writer").apply { start() }
         var udpThread: Thread? = null
 
@@ -966,7 +984,11 @@ class StreamClient(
 
         listener.onSample(
             StreamSample(
-                transport = if (overUsb) "USB" else if (videoOverUdp) "UDP+FEC" else "TCP",
+                transport = when {
+                    videoOverUdp -> "UDP+FEC"
+                    link == "wifi" -> "TCP"
+                    else -> WiredLinks.describe(link)
+                },
                 fps = decoded.frames,
                 mbps = bytes * 8 / 1e6,
                 latencyAvgMs = decoded.latencyAvgMs,
@@ -998,6 +1020,7 @@ class StreamClient(
         .put("codecs", JSONArray(VideoDecoder.supportedCodecs(width, height)))
         .put("name", options.deviceName)
         .put("udp", wantsUdp)
+        .put("link", link)
         .put("version", options.appVersion)
         .put("mode", options.displayMode)
         .put("position", options.displayPosition)

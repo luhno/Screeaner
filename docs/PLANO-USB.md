@@ -65,7 +65,7 @@ O 1.6 espera a Fase 2 de propósito: a leitura 4 sugere que quadros maiores enfi
 | 1.6 | **Perfil USB automático:** pelo cabo, teto de 60–80 Mbps e qualidade mais alta, sem o bitrate adaptativo segurar à toa. A latência não piora porque o envio leva ~0,1 ms. | Bitrate médio de 1,7 Mbps num cabo de centenas | Texto e imagem mais nítidos |
 | 1.7 | **Taxa de quadros da superfície no tablet:** `Surface.setFrameRate(120)` na SurfaceView, para o Android não baixar o painel quando o vídeo está parado. | Leitura 6 | Vsync sempre a 8,3 ms |
 
-## Fase 2 — Trocar o `adb` por USB direto (a grande)
+## Fase 2 — Trocar o `adb` por USB direto (a grande) · 🧪 experimental na 0.10.0
 
 **Android Open Accessory (AOA).** O Mac fala com o tablet direto pelo USB, em transferências *bulk*, sem `adb`, sem adbd e sem TCP.
 

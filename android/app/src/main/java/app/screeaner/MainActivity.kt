@@ -3,7 +3,11 @@ package app.screeaner
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbAccessory
+import android.hardware.usb.UsbManager
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -123,6 +127,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
     private var pointerSpeed = 1
     private var reverseScroll = false
     private lateinit var inputs: InputDeviceWatcher
+    private lateinit var wired: WiredLinks
+    private lateinit var accessory: AccessoryRelay
+    private val accessoryDetached = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            accessory.close()
+        }
+    }
     /** A mouse or trackpad was used since one was connected. */
     private var pointerSeen = false
     /** This stream asked the Mac to keep its cursor out of the video. */
@@ -203,6 +214,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         hud = findViewById(R.id.hud)
         hostInput = findViewById(R.id.hostInput)
         discovery = Discovery(applicationContext)
+        wired = WiredLinks(applicationContext)
+        accessory = AccessoryRelay(applicationContext)
+        val detachFilter = IntentFilter(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(accessoryDetached, detachFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(accessoryDetached, detachFilter)
+        }
+        handleAccessory(intent)
         setUpMonitor()
 
         prefs = getPreferences(Context.MODE_PRIVATE)
@@ -229,6 +249,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         setUpExtras()
         setUpResponsiveLayout()
         findViewById<Button>(R.id.connect).setOnClickListener { connectNow() }
+        findViewById<Button>(R.id.cableGuide).setOnClickListener { showCableGuide() }
         hostInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
                 connectNow()
@@ -1070,6 +1091,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(accessoryDetached)
+        } catch (_: Exception) {
+        }
+        accessory.close()
         holdWifi(false)
         handler.removeCallbacksAndMessages(null)
         updateDialog?.dismiss()
@@ -1107,6 +1133,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
             }
         }
         checkGitHub(force = false)
+        // Already plugged in (and allowed) before the app came to the front.
+        if (accessory.port == 0 && accessory.openAttached() && !streaming) client?.forgetFailures()
         discovery.start()
         clipboardBridge.start()
         inputs.start()
@@ -1237,6 +1265,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
             rawListener = this,
             override = streamOverride,
             updateDir = File(cacheDir, "updates"),
+            wired = wired,
+            accessoryPort = { accessory.port },
         ).also { it.start() }
     }
 
@@ -1470,8 +1500,33 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         }
     }
 
+    /** Plugged into a Mac with "USB direto" on: open the accessory and connect through it. */
+    private fun handleAccessory(intent: Intent?) {
+        if (intent?.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
+        @Suppress("DEPRECATION")
+        val attached = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY)
+        if (accessory.openAttached(attached)) {
+            Toast.makeText(this, R.string.cable_aoa_open, Toast.LENGTH_SHORT).show()
+            if (!streaming) client?.forgetFailures()
+        }
+    }
+
+    private fun showCableGuide() {
+        val now = buildList {
+            if (accessory.port != 0) add(getString(R.string.cable_aoa_open))
+            wired.present().forEach { add(WiredLinks.describe(it.kind) + " (" + it.name + ")") }
+            client?.takeIf { streaming }?.let { add("transmitindo por " + WiredLinks.describe(it.link)) }
+        }.joinToString(" · ").ifEmpty { getString(R.string.cable_none) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.cable_guide_title)
+            .setMessage(getString(R.string.cable_guide_text, now))
+            .setPositiveButton(R.string.ok, null)
+            .show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleAccessory(intent)
         if (intent.action == UpdateInstaller.ACTION_RESULT) {
             UpdateInstaller.handleResult(this, intent)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
         }

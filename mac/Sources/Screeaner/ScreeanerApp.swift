@@ -41,6 +41,7 @@ struct MenuView: View {
     @AppStorage(SettingsKey.favoritesOnly) private var favoritesOnly = true
     @AppStorage(SettingsKey.autoUpdate) private var autoUpdate = true
     @AppStorage(SettingsKey.usb120) private var usb120 = true
+    @AppStorage(SettingsKey.usbDirect) private var usbDirect = false
     @AppStorage(SettingsKey.profile) private var profile = StreamProfile.balanced.rawValue
     @State private var showPaired = false
     @State private var contentHeight: CGFloat = 0
@@ -236,7 +237,13 @@ struct MenuView: View {
             VStack(spacing: 0) {
                 toggleRow("Bitrate adaptativo", isOn: $adaptiveBitrate)
                 toggleRow("UDP com correção de erros no Wi‑Fi", isOn: $udpOverWifi)
-                toggleRow("120 fps pelo USB (painéis de 120 Hz)", isOn: $usb120)
+                toggleRow("120 fps pelo cabo (painéis de 120 Hz)", isOn: $usb120)
+                toggleRow("USB direto, sem depuração USB (experimental)", isOn: $usbDirect)
+                if !model.usbDirectStatus.isEmpty {
+                    Text(model.usbDirectStatus).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 4)
+                }
                 toggleRow("USB automático (adb)", isOn: $autoAdb)
                     .disabled(!model.adbAvailable)
                     .opacity(model.adbAvailable ? 1 : 0.45)
@@ -271,6 +278,7 @@ struct MenuView: View {
         .onChange(of: adaptiveBitrate) { _ in model.restartSessions() }
         .onChange(of: udpOverWifi) { _ in model.restartSessions() }
         .onChange(of: usb120) { _ in model.restartSessions() }
+        .onChange(of: usbDirect) { model.setUsbDirect($0) }
         .onChange(of: profile) { _ in model.restartSessions() }
         .onChange(of: clipboard) { model.clipboardSettingChanged($0) }
         .onChange(of: mirrorScreen) { _ in model.restartSessions(onlyMirror: true) }

@@ -258,9 +258,15 @@ final class UdpHub {
     private func adopt(_ connection: NWConnection) {
         connection.start(queue: queue)
         connection.receiveMessage { [weak self] data, _, _, _ in
-            guard let self, let data, data.count >= 8,
-                  data.readBE(UInt32.self, at: 0) == Proto.udpMagic
-            else {
+            guard let self, let data, data.count >= 4 else {
+                connection.cancel()
+                return
+            }
+            if data.readBE(UInt32.self, at: 0) == Proto.discoverMagic {
+                self.answerDiscovery(connection)
+                return
+            }
+            guard data.count >= 8, data.readBE(UInt32.self, at: 0) == Proto.udpMagic else {
                 connection.cancel()
                 return
             }
@@ -268,6 +274,15 @@ final class UdpHub {
             DispatchQueue.main.async { self.onFlow?(token, connection) }
             self.drain(connection)
         }
+    }
+
+    /// A tablet on a cable network looking for Macs: say where we are.
+    private func answerDiscovery(_ connection: NWConnection) {
+        var reply = Data()
+        reply.appendBE(Proto.discoverMagic)
+        reply.appendBE(Proto.port)
+        reply.append(Data((Host.current().localizedName ?? "Mac").utf8.prefix(64)))
+        connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
     }
 
     /// Keep reading the tablet's keep-alives so the flow stays open.

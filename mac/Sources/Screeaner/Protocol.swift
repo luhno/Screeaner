@@ -13,6 +13,10 @@ enum Proto {
     static let maxPayload = 8 * 1024 * 1024
     /// First four bytes ("SCRN") of the datagram the tablet sends to open the UDP path.
     static let udpMagic: UInt32 = 0x5343_524E
+    /// "SCRD": a tablet on a cable network (Ethernet, USB tethering) looking for Macs.
+    /// Answered with "SCRD", the TCP port and this Mac's name. Works without Bonjour,
+    /// even on a direct cable with only link-local addresses.
+    static let discoverMagic: UInt32 = 0x5343_5244
     /// Shown in the menu and sent to the tablet (which logs it in test sessions).
     static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.10.0"
 
@@ -93,6 +97,8 @@ struct Hello: Decodable {
     let audio: Bool?
     /// Settings the tablet wants for this stream only (the benchmark uses it); nil = menu settings.
     let streamOverride: StreamOverride?
+    /// How the tablet reached us: "aoa" (USB direct), "adb", "ethernet", "tether", "wifi" or "internet".
+    let link: String?
     /// "auto" (the menu's profile), "work", "balanced" or "game".
     let profile: String?
 

@@ -28,12 +28,14 @@ enum SettingsKey {
     static let usb120 = "usb120"
     /// StreamProfile raw value: what streams favour unless the tablet picks its own.
     static let profile = "profile"
+    /// USB without adb or USB debugging (Android Open Accessory). Experimental.
+    static let usbDirect = "usbDirect"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             hiDPI: true, fps: 60, bitrateMbps: 20, codec: Codec.h264.rawValue, autoAdb: true,
             adaptiveBitrate: true, udpOverWifi: true, clipboard: true, autoOpenApp: true, mirrorScreen: "",
-            favoritesOnly: true, onlineAccess: false, autoUpdate: true, usb120: true, profile: StreamProfile.balanced.rawValue,
+            favoritesOnly: true, onlineAccess: false, autoUpdate: true, usb120: true, profile: StreamProfile.balanced.rawValue, usbDirect: false,
         ])
     }
 }
@@ -136,6 +138,11 @@ final class StreamSession {
     /// captureQueue reads these; set before the refine timer starts.
     private var refineEnabled = true
     private var keepWarm = false
+    /// How the tablet reached us (see Hello.link); "" for older tablet apps.
+    private var link = ""
+    /// A cable: USB (adb or direct), Ethernet or USB tethering. Video stays on TCP,
+    /// 120 fps and keep-warm apply, as they do over USB.
+    private var isWired: Bool { connection.isLoopback || link == "ethernet" || link == "tether" }
     private var fps = 60
     private var codec = Codec.h264
     private var hiDPI = true
@@ -513,6 +520,16 @@ final class StreamSession {
         }
     }
 
+    static func linkLabel(_ link: String, loopback: Bool) -> String {
+        switch link {
+        case "aoa": return "USB direto"
+        case "ethernet": return "Cabo de rede"
+        case "tether": return "Ancoragem USB"
+        case "internet": return "Internet"
+        default: return loopback ? "USB" : "TCP"
+        }
+    }
+
     /// Even dimensions (the encoders need them), scaled down for the Jogo profile.
     private static func scaled(_ width: Int, _ height: Int, by scale: Double) -> (Int, Int) {
         guard scale < 1 else { return (width, height) }
@@ -714,10 +731,11 @@ final class StreamSession {
         (streamWidth, streamHeight) = clampSize(hello.width, hello.height)
         // The benchmark asks for specific settings for one stream; the menu keeps its own.
         streamOverride = hello.streamOverride
+        link = hello.link ?? ""
         let requestedFps = streamOverride?.fps ?? defaults.integer(forKey: SettingsKey.fps)
         fps = max(24, min(requestedFps, Int(hello.refreshRate.rounded())))
         // The cable has room for it, and 120 fps halves the wait for the next capture and vsync.
-        if streamOverride == nil, connection.isLoopback, defaults.bool(forKey: SettingsKey.usb120),
+        if streamOverride == nil, isWired, defaults.bool(forKey: SettingsKey.usb120),
            hello.refreshRate >= 119 {
             fps = 120
         }
@@ -732,7 +750,7 @@ final class StreamSession {
         profile = streamOverride == nil ? chosen : .balanced
         var scale = 1.0
         refineEnabled = true
-        keepWarm = connection.isLoopback
+        keepWarm = isWired
         switch profile {
         case .work:
             // Text as sharp as it gets: HEVC carries more detail per bit, big frames are allowed.
@@ -752,7 +770,7 @@ final class StreamSession {
             break
         }
         (encodeWidth, encodeHeight) = Self.scaled(streamWidth, streamHeight, by: scale)
-        useUdp = (hello.udp ?? false) && defaults.bool(forKey: SettingsKey.udpOverWifi) && !connection.isLoopback
+        useUdp = (hello.udp ?? false) && defaults.bool(forKey: SettingsKey.udpOverWifi) && !isWired
         wantsAudio = hello.audio ?? false
         adaptive = defaults.bool(forKey: SettingsKey.adaptiveBitrate)
         // Over the internet, start modestly and let the adaptive bitrate climb.
@@ -1055,7 +1073,7 @@ final class StreamSession {
         let rttMs = clientRttMicros > 0 ? Double(clientRttMicros) / 1000 : nil
         smoothedLoss = smoothedLoss * 0.7 + loss * 0.3
         redundancy = BitrateController.redundancy(forLoss: smoothedLoss)
-        stats.transport = udpActive ? "UDP+FEC" : (connection.isLoopback ? "USB" : "TCP")
+        stats.transport = udpActive ? "UDP+FEC" : Self.linkLabel(link, loopback: connection.isLoopback)
         stats.lossPercent = loss * 100
         frames = 0
         bytes = 0
