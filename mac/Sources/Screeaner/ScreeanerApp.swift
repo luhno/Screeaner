@@ -41,6 +41,7 @@ struct MenuView: View {
     @AppStorage(SettingsKey.favoritesOnly) private var favoritesOnly = true
     @AppStorage(SettingsKey.autoUpdate) private var autoUpdate = true
     @AppStorage(SettingsKey.usb120) private var usb120 = true
+    @AppStorage(SettingsKey.profile) private var profile = StreamProfile.balanced.rawValue
     @State private var showPaired = false
     @State private var contentHeight: CGFloat = 0
 
@@ -189,6 +190,14 @@ struct MenuView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 14) {
+            section("00 / Perfil") {
+                DotSegmented(
+                    options: StreamProfile.allCases.map { (label: $0.label, value: $0.rawValue) },
+                    selection: $profile
+                )
+                Text(profileHint).font(Dot.text(11.5)).foregroundStyle(Dot.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             section("01 / Resolução") {
                 DotSegmented(options: [(label: "Retina", value: true), (label: "Nativa 1×", value: false)], selection: $hiDPI)
             }
@@ -262,6 +271,7 @@ struct MenuView: View {
         .onChange(of: adaptiveBitrate) { _ in model.restartSessions() }
         .onChange(of: udpOverWifi) { _ in model.restartSessions() }
         .onChange(of: usb120) { _ in model.restartSessions() }
+        .onChange(of: profile) { _ in model.restartSessions() }
         .onChange(of: clipboard) { model.clipboardSettingChanged($0) }
         .onChange(of: mirrorScreen) { _ in model.restartSessions(onlyMirror: true) }
         .onChange(of: autoAdb) { model.autoAdbChanged($0) }
@@ -451,6 +461,17 @@ struct MenuView: View {
             .toggleStyle(DotToggleStyle())
             .padding(.vertical, 9)
             .overlay(alignment: .bottom) { Rectangle().fill(Dot.line).frame(height: 1) }
+    }
+
+    private var profileHint: String {
+        switch StreamProfile(rawValue: profile) ?? .balanced {
+        case .work:
+            return "Nitidez primeiro: HEVC, o dobro do bitrate e quadros sem limite de tamanho. Para texto, código e design."
+        case .balanced:
+            return "Usa os ajustes abaixo como estão."
+        case .game:
+            return "Latência primeiro: H.264, a taxa máxima do painel e vídeo a 75% da resolução (o tablet amplia). Para jogos e desenho rápido."
+        }
     }
 
     private var usbHint: String {

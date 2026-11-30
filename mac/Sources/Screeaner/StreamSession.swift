@@ -26,12 +26,14 @@ enum SettingsKey {
     static let autoUpdate = "autoUpdate"
     /// Over USB, stream at 120 fps when the tablet's panel runs at 120 Hz (falls back to 60 if the encoder can't keep up).
     static let usb120 = "usb120"
+    /// StreamProfile raw value: what streams favour unless the tablet picks its own.
+    static let profile = "profile"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             hiDPI: true, fps: 60, bitrateMbps: 20, codec: Codec.h264.rawValue, autoAdb: true,
             adaptiveBitrate: true, udpOverWifi: true, clipboard: true, autoOpenApp: true, mirrorScreen: "",
-            favoritesOnly: true, onlineAccess: false, autoUpdate: true, usb120: true,
+            favoritesOnly: true, onlineAccess: false, autoUpdate: true, usb120: true, profile: StreamProfile.balanced.rawValue,
         ])
     }
 }
@@ -127,6 +129,13 @@ final class StreamSession {
     private var touchArea = DisplayArranger.unitArea
     private var streamWidth = 0
     private var streamHeight = 0
+    /// The size actually encoded: smaller than the display in the Jogo profile.
+    private var encodeWidth = 0
+    private var encodeHeight = 0
+    private var profile = StreamProfile.balanced
+    /// captureQueue reads these; set before the refine timer starts.
+    private var refineEnabled = true
+    private var keepWarm = false
     private var fps = 60
     private var codec = Codec.h264
     private var hiDPI = true
@@ -502,6 +511,14 @@ final class StreamSession {
         }
     }
 
+    /// Even dimensions (the encoders need them), scaled down for the Jogo profile.
+    private static func scaled(_ width: Int, _ height: Int, by scale: Double) -> (Int, Int) {
+        guard scale < 1 else { return (width, height) }
+        // Multiples of 8, so the encoder needs no padding.
+        func size(_ value: Int) -> Int { Swift.max(2, Int(Double(value) * scale / 8)) * 8 }
+        return (size(width), size(height))
+    }
+
     /// Main queue, once a second. 120 fps only pays off if each frame encodes in well
     /// under 8.3 ms; otherwise frames queue in the encoder. Three slow seconds: back to 60.
     private func adapt120(encodeMs: Double, frames: Int) {
@@ -646,13 +663,14 @@ final class StreamSession {
 
     private func configMessage() -> Data? {
         let config = StreamConfig(
-            codec: codec.rawValue, width: streamWidth, height: streamHeight, fps: fps,
+            codec: codec.rawValue, width: encodeWidth, height: encodeHeight, fps: fps,
             token: useUdp ? token : 0,
             udpPort: Int(connection.isInternet ? OnlineAccess.shared.externalUdpPort(forIPv6: connection.isIPv6) : Proto.port),
             mode: mode.rawValue,
             server: Host.current().localizedName ?? "Mac", version: Proto.appVersion, audio: wantsAudio,
             lowLatency: lowLatencyEncoder ?? false, frameCap: frameCap,
-            favorite: deviceID.flatMap { PairingStore.shared.isFavorite(deviceId: $0) } ?? false
+            favorite: deviceID.flatMap { PairingStore.shared.isFavorite(deviceId: $0) } ?? false,
+            profile: profile.rawValue
         )
         return try? JSONEncoder().encode(config)
     }
@@ -661,7 +679,8 @@ final class StreamSession {
         let orientation = streamWidth >= streamHeight ? "" : " · retrato"
         let tabletApp = hello?.version.map { " · app \($0)" } ?? ""
         let extras = (wantsAudio ? " · áudio" : "") + (streamOverride != nil ? " · benchmark" : "")
-        summary = "\(streamWidth)×\(streamHeight) · \(fps) Hz · \(codec == .hevc ? "HEVC" : "H.264")"
+        let scaled = encodeWidth != streamWidth ? " (vídeo \(encodeWidth)×\(encodeHeight))" : ""
+        summary = "\(profile.label) · \(streamWidth)×\(streamHeight)\(scaled) · \(fps) Hz · \(codec == .hevc ? "HEVC" : "H.264")"
             + "\(orientation)\(tabletApp)\(extras)\n\(mode.label(position))"
     }
 
@@ -684,7 +703,34 @@ final class StreamSession {
         let wantsHEVC = (streamOverride?.codec ?? defaults.string(forKey: SettingsKey.codec)) == Codec.hevc.rawValue
         frameCap = streamOverride?.frameCap ?? true
         codec = (wantsHEVC && hello.codecs.contains(Codec.hevc.rawValue)) ? .hevc : .h264
-        let bitrate = max(2, defaults.integer(forKey: SettingsKey.bitrateMbps)) * 1_000_000
+        var bitrate = max(2, defaults.integer(forKey: SettingsKey.bitrateMbps)) * 1_000_000
+
+        // Profile: the tablet's own choice, else the menu's. The benchmark keeps its exact settings.
+        let chosen = StreamProfile(rawValue: hello.profile ?? "")
+            ?? StreamProfile(rawValue: defaults.string(forKey: SettingsKey.profile) ?? "") ?? .balanced
+        profile = streamOverride == nil ? chosen : .balanced
+        var scale = 1.0
+        refineEnabled = true
+        keepWarm = connection.isLoopback
+        switch profile {
+        case .work:
+            // Text as sharp as it gets: HEVC carries more detail per bit, big frames are allowed.
+            if hello.codecs.contains(Codec.hevc.rawValue) { codec = .hevc }
+            fps = min(fps, 60)
+            bitrate = min(bitrate * 2, 100_000_000)
+            frameCap = false
+        case .game:
+            codec = .h264
+            fps = max(24, min(120, Int(hello.refreshRate.rounded())))
+            frameCap = true
+            refineEnabled = false
+            keepWarm = true
+            // Fewer pixels to encode and decode; the panel's scaler brings them back up.
+            if streamWidth * streamHeight > 2_500_000 { scale = 0.75 }
+        case .balanced:
+            break
+        }
+        (encodeWidth, encodeHeight) = Self.scaled(streamWidth, streamHeight, by: scale)
         useUdp = (hello.udp ?? false) && defaults.bool(forKey: SettingsKey.udpOverWifi) && !connection.isLoopback
         wantsAudio = hello.audio ?? false
         adaptive = defaults.bool(forKey: SettingsKey.adaptiveBitrate)
@@ -717,7 +763,7 @@ final class StreamSession {
             captureID = display.displayID
         }
 
-        guard let encoder = makeEncoder(width: streamWidth, height: streamHeight, bitrate: bitrate) else {
+        guard let encoder = makeEncoder(width: encodeWidth, height: encodeHeight, bitrate: bitrate) else {
             fail("Não foi possível criar o encoder de vídeo")
             return
         }
@@ -742,7 +788,7 @@ final class StreamSession {
         }
 
         let displayID = captureID
-        let (width, height, rate, audio) = (streamWidth, streamHeight, fps, wantsAudio)
+        let (width, height, rate, audio) = (encodeWidth, encodeHeight, fps, wantsAudio)
         Task {
             do {
                 try await capturer.start(displayID: displayID, width: width, height: height, fps: rate, audio: audio)
@@ -781,13 +827,15 @@ final class StreamSession {
         guard width != streamWidth || height != streamHeight else { return }
         streamWidth = width
         streamHeight = height
+        let scale = profile == .game && width * height > 2_500_000 ? 0.75 : 1.0
+        (encodeWidth, encodeHeight) = Self.scaled(width, height, by: scale)
         display?.apply(pixelWidth: width, pixelHeight: height, hiDPI: hiDPI, refreshRate: Double(fps))
         if mode == .mirror {
             touchArea = DisplayArranger.fittedArea(of: captureID, width: width, height: height)
             let injector = InputInjector(displayID: captureID, area: touchArea)
             connection.queue.async { self.injector = injector }
         }
-        guard let encoder = makeEncoder(width: width, height: height, bitrate: controller?.current ?? 20_000_000),
+        guard let encoder = makeEncoder(width: encodeWidth, height: encodeHeight, bitrate: controller?.current ?? 20_000_000),
               let json = configMessage()
         else {
             fail("Não foi possível reconfigurar o vídeo")
@@ -801,8 +849,9 @@ final class StreamSession {
             self.lastFrame = nil
             self.connection.send(.config, json)
         }
+        let (newWidth, newHeight) = (encodeWidth, encodeHeight)
         Task {
-            try? await capturer.update(width: width, height: height)
+            try? await capturer.update(width: newWidth, height: newHeight)
             DispatchQueue.main.async {
                 guard !self.isStopped else { return }
                 self.applyArrangement()
@@ -853,13 +902,13 @@ final class StreamSession {
             let now = ProcessInfo.processInfo.systemUptime
             let still = now - self.lastChangeTime
             let due: Bool
-            if self.refinements < 2 {
+            if self.refinements < 2 && self.refineEnabled {
                 due = still >= 0.3 * Double(self.refinements + 1)
             } else {
-                due = self.connection.isLoopback && now - self.lastEncodeTime >= 0.15
+                due = self.keepWarm && now - self.lastEncodeTime >= 0.15
             }
             guard due, now - self.lastEncodeTime >= 0.1 else { return }
-            if self.refinements < 2 { self.refinements += 1 }
+            if self.refinements < 2 && self.refineEnabled { self.refinements += 1 }
             self.lastEncodeTime = now
             self.encoder?.encode(frame)
         }

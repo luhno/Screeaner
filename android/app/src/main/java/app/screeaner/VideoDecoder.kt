@@ -113,6 +113,8 @@ class VideoDecoder(
             codec.configure(buildFormat(mime, fps, aggressive = false), surface, null, 0)
         }
         enableVendorLowLatency()
+        // The Jogo profile encodes below the panel's resolution: the display hardware scales it up for free.
+        codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
         // When the frame really reached the panel, not just the compositor.
         renderThread.start()
         try {

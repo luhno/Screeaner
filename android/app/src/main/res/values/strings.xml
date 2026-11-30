@@ -150,6 +150,14 @@
     <string name="monitor_perf_headers">FPS|MBPS|PERDA|CPU|MEM|BATERIA</string>
     <string name="monitor_perf_footer">%1$s · %2$s · quadros perdidos %3$d · keyframes %4$d</string>
     <string name="hud_loss">perda %1$s%%</string>
+    <string name="option_profile">Perfil</string>
+    <string name="a11y_profile">Perfil da transmissão: qualidade ou latência</string>
+    <string-array name="profiles">
+        <item>Perfil do Mac</item>
+        <item>Trabalho · nitidez máxima</item>
+        <item>Equilibrado</item>
+        <item>Jogo · latência mínima</item>
+    </string-array>
     <string name="a11y_display_mode">Modo de exibição no Mac</string>
     <string name="a11y_display_position">Posição em relação à tela do Mac</string>
     <string name="denied_by_mac">O Mac recusou a conexão: %1$s</string>

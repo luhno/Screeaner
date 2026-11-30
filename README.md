@@ -44,6 +44,17 @@ Na primeira conexão de cada tablet, **o Mac e o tablet mostram o mesmo código 
 - O código protege contra intermediários: ele é derivado das chaves dos dois lados, com um compromisso que impede um atacante de escolher chaves que gerem o mesmo número.
 - No menu do Mac, **Tablets autorizados** lista os tablets pareados e permite remover cada um. No tablet, *Opções › Esquecer Macs* faz o inverso.
 
+### Perfis: Trabalho, Equilibrado e Jogo
+
+No menu do Mac (*00 / Perfil*) ou por tablet (*Perfil*, no app). O perfil escolhido no tablet vale só para ele.
+
+- **Trabalho:** nitidez primeiro. HEVC, o dobro do bitrate, quadros sem limite de tamanho, 60 fps e reforço de nitidez quando a tela para.
+- **Equilibrado:** os ajustes do menu, como estão.
+- **Jogo:** latência primeiro.
+  - H.264 na taxa máxima do painel (até 120 fps).
+  - Vídeo a 75% da resolução, que o tablet amplia sem custo.
+  - Hardware mantido "aquecido" e nenhum re‑encode extra.
+
 ### Atualização automática pelo GitHub
 
 Os dois apps se mantêm atualizados sozinhos a partir dos [Releases](https://github.com/luhno/Screeaner/releases).

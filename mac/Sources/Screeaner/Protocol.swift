@@ -91,6 +91,8 @@ struct Hello: Decodable {
     let audio: Bool?
     /// Settings the tablet wants for this stream only (the benchmark uses it); nil = menu settings.
     let streamOverride: StreamOverride?
+    /// "auto" (the menu's profile), "work", "balanced" or "game".
+    let profile: String?
 
     struct StreamOverride: Decodable {
         let codec: String?
@@ -125,6 +127,27 @@ struct StreamConfig: Encodable {
     let frameCap: Bool
     /// This tablet is a favorite here: it may remember this Mac's address and try it first.
     let favorite: Bool
+    /// The profile in use: "work", "balanced" or "game".
+    let profile: String
+}
+
+/// What a stream favours. Chosen in the Mac's menu, or per tablet in its app.
+enum StreamProfile: String, CaseIterable {
+    /// Sharpness first: HEVC, more bitrate, no per-frame cap, 60 fps, refinement of still screens.
+    case work
+    /// The menu's settings as they are (default).
+    case balanced
+    /// Latency first: H.264, the panel's top rate, encoded at 75% size (the tablet scales up
+    /// for free), hardware kept warm, no refinement re-encodes.
+    case game
+
+    var label: String {
+        switch self {
+        case .work: return "Trabalho"
+        case .balanced: return "Equilibrado"
+        case .game: return "Jogo"
+        }
+    }
 }
 
 enum Codec: String {

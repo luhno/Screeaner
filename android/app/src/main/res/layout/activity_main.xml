@@ -277,6 +277,34 @@
                     android:layout_height="1dp"
                     android:background="@color/line" />
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        style="@style/Text.Body"
+                        android:layout_width="88dp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/space_grotesk_medium"
+                        android:labelFor="@id/profileSpinner"
+                        android:text="@string/option_profile" />
+
+                    <Spinner
+                        android:id="@+id/profileSpinner"
+                        android:contentDescription="@string/a11y_profile"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line" />
+
                 <TextView
                     style="@style/Text.Label"
                     android:layout_width="wrap_content"
@@ -420,6 +448,12 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1" />
             </LinearLayout>
+
+            <Spinner
+                android:id="@+id/monitorProfileSpinner"
+                android:contentDescription="@string/a11y_profile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
 
             <TextView
                 style="@style/Text.Label"

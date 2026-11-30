@@ -24,12 +24,19 @@ data class StreamInfo(
     val frameCap: Boolean? = null,
     /** Display mode the Mac actually applied: extend, main, mirror or only. */
     val mode: String = "extend",
+    /** Profile the Mac applied: work, balanced or game (empty for older Macs). */
+    val profile: String = "",
 ) {
     /** "H.264 · 60 fps · encoder baixa latência · limite por quadro" */
     fun describe(): String {
         val parts = mutableListOf(if (codec == "hevc") "HEVC" else "H.264", "$fps fps")
         lowLatencyEncoder?.let { parts += if (it) "encoder baixa latência" else "encoder normal" }
         frameCap?.let { parts += if (it) "limite por quadro" else "sem limite por quadro" }
+        when (profile) {
+            "work" -> parts.add(0, "Trabalho")
+            "game" -> parts.add(0, "Jogo")
+            "balanced" -> parts.add(0, "Equilibrado")
+        }
         return parts.joinToString(" · ")
     }
 }

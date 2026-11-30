@@ -94,6 +94,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
     private var displayPosition = POSITION_VALUES[0]
     private val modeSpinners = ArrayList<Spinner>()
     private val positionSpinners = ArrayList<Spinner>()
+    private val profileSpinners = ArrayList<Spinner>()
+    /** "auto" (the Mac's menu decides), "work", "balanced" or "game". */
+    private var profile = PROFILE_VALUES[0]
     @Volatile private var manualHost: String? = null
     private var deviceId = ""
     private var streaming = false
@@ -691,6 +694,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         displayPosition = prefs.getString(PREF_POSITION, null)?.takeIf { it in POSITION_VALUES } ?: POSITION_VALUES[0]
         modeSpinners += listOf(findViewById<Spinner>(R.id.modeSpinner), findViewById(R.id.monitorModeSpinner))
         positionSpinners += listOf(findViewById<Spinner>(R.id.positionSpinner), findViewById(R.id.monitorPositionSpinner))
+        profileSpinners += listOf(findViewById<Spinner>(R.id.profileSpinner), findViewById(R.id.monitorProfileSpinner))
+        profile = prefs.getString(PREF_PROFILE, null)?.takeIf { it in PROFILE_VALUES } ?: PROFILE_VALUES[0]
 
         fun attach(spinner: Spinner, items: Int, onPick: (Int) -> Unit) {
             spinner.adapter = ArrayAdapter.createFromResource(this, items, android.R.layout.simple_spinner_item).apply {
@@ -707,11 +712,23 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         positionSpinners.forEach { spinner ->
             attach(spinner, R.array.display_positions) { changeDisplay(displayMode, POSITION_VALUES[it], prefs) }
         }
+        profileSpinners.forEach { spinner ->
+            attach(spinner, R.array.profiles) { index ->
+                val picked = PROFILE_VALUES[index]
+                if (picked != profile) {
+                    profile = picked
+                    prefs.edit().putString(PREF_PROFILE, picked).apply()
+                    syncDisplaySpinners()
+                    reconnect() // the Mac sets the stream up for the profile when connecting
+                }
+            }
+        }
         syncDisplaySpinners()
     }
 
     private fun syncDisplaySpinners() {
         modeSpinners.forEach { it.setSelection(MODE_VALUES.indexOf(displayMode)) }
+        profileSpinners.forEach { it.setSelection(PROFILE_VALUES.indexOf(profile)) }
         positionSpinners.forEach {
             it.setSelection(POSITION_VALUES.indexOf(displayPosition))
             it.isEnabled = displayMode != "mirror" // a mirror has no position
@@ -1211,6 +1228,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
                 displayPosition = displayPosition,
                 audio = optAudio,
                 clipboard = optClipboard,
+                profile = profile,
             ),
             trust = trust,
             discovery = discovery,
@@ -1736,6 +1754,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, StreamClient.Listener {
         /** Wire values, in the same order as R.array.display_modes / display_positions. */
         val MODE_VALUES = listOf("extend", "main", "mirror", "only")
         val POSITION_VALUES = listOf("auto", "left", "right", "above", "below")
+        val PROFILE_VALUES = listOf("auto", "work", "balanced", "game")
+        const val PREF_PROFILE = "profile"
         const val HUD_OFF = 0
         const val HUD_COMPACT = 1
         const val HUD_FULL = 2

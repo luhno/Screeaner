@@ -36,6 +36,8 @@ data class ClientOptions(
     val displayPosition: String,
     val audio: Boolean,
     val clipboard: Boolean,
+    /** "auto" (the Mac's menu decides), "work", "balanced" or "game". */
+    val profile: String = "auto",
 )
 
 /**
@@ -606,6 +608,7 @@ class StreamClient(
                             macName = json.optString("server", "Mac"),
                             macVersion = json.optString("version", "?"),
                             mode = json.optString("mode", "extend"),
+                            profile = json.optString("profile", ""),
                             lowLatencyEncoder = if (json.has("lowLatency")) json.getBoolean("lowLatency") else null,
                             frameCap = if (json.has("frameCap")) json.getBoolean("frameCap") else null,
                         )
@@ -953,6 +956,7 @@ class StreamClient(
         .put("version", options.appVersion)
         .put("mode", options.displayMode)
         .put("position", options.displayPosition)
+        .put("profile", options.profile)
         .put("clipboard", options.clipboard)
         .put("audio", options.audio)
         .apply {

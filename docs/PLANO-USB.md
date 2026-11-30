@@ -81,6 +81,10 @@ O 1.6 espera a Fase 2 de propósito: a leitura 4 sugere que quadros maiores enfi
 - Isso cria uma rede de verdade pelo cabo, e o app já funciona por ela sem mudar nada.
 - Se os picos de 20 ms sumirem, fica confirmado que o culpado é o `adb`.
 
+## PyroWave
+
+O codec wavelet do Steam é o próximo passo depois do USB direto. Avaliação e plano em [PYROWAVE.md](PYROWAVE.md).
+
 ## Fase 3 — Polimento do caminho inteiro
 
 - **Captura:** pedir quadros ao ScreenCaptureKit sem espera extra. Avaliar `CGDisplayStream` só para o display virtual, se a captura aparecer como gargalo na Fase 0.
